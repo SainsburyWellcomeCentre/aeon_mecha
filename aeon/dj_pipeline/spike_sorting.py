@@ -26,10 +26,11 @@ from aeon.dj_pipeline import get_schema_name
 from aeon.dj_pipeline.utils.ephys_preprocessing import resolve_preprocessing_pipeline
 from aeon.dj_pipeline.utils.ephys_utils import (
     NP2_FS_HZ,
-    read_amplifier_recording,
     find_nearest_window,
+    read_amplifier_recording,
     read_full_neuropixels_probe,
     read_onix_ts,
+    resolve_epoch_probe_json,
 )
 from aeon.dj_pipeline.utils.paths import get_sorting_root_dir, scratch_recording_dir
 from aeon.dj_pipeline.utils.spike_sorting_utils import (
@@ -219,14 +220,10 @@ class PreProcessing(dj.Computed):
 
         # Load ephys data
         ephys_files, dir_types, num_samples_per_chunk = (
-            (
-                ephys.EphysChunk.File
-                & (ephys.EphysBlockInfo.Chunk & key)
-                & ["file_name LIKE '%AmplifierData%.bin'", "file_name LIKE '%Probe%.arrow'"]
-            )
-            .proj("ephys_num_samples")
-            .to_arrays("file_path", "directory_type", "ephys_num_samples", order_by="chunk_start")
-        )
+            ephys.EphysChunk.File * ephys.EphysChunk.proj("ephys_num_samples")
+            & (ephys.EphysBlockInfo.Chunk & key)
+            & ["file_name LIKE '%AmplifierData%.bin'", "file_name LIKE '%Probe%.arrow'"]
+        ).to_arrays("file_path", "directory_type", "ephys_num_samples", order_by="chunk_start")
 
         # Channels
         electrodes_query = (
