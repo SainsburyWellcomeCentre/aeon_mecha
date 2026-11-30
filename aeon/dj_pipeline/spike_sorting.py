@@ -45,7 +45,26 @@ ephys = importlib.import_module("aeon.dj_pipeline.ephys")
 schema = dj.Schema(get_schema_name("spike_sorting"))
 logger = dj.logger
 
-# Neuropixels 2.0 sampling rate - TODO: read this from the metadata
+# Neuropixels headstage device information, from
+# https://github.com/open-ephys/bonsai-onix1/issues/727
+# In SpikeInterface (https://spikeinterface.readthedocs.io/en/stable/how_to/physical_units.html):
+#     physical value = raw value * gain + offset
+
+NP_device_info = {
+    "NeuroPixelsV1": {
+        "gain_to_uV": 1_171.875,
+        "offset_to_uV": 600_000,
+    },
+    "NeuropixelsV2": {
+        "gain_to_uV": 3.05176,
+        "offset_to_uV": -6250,
+    },
+    "NeuropixelsV2Beta": {
+        "gain_to_uV": 0.76294,
+        "offset_to_uV": -6250,
+    },
+}
+
 NP2_FS_HZ = 30e3
 
 
@@ -256,10 +275,28 @@ class PreProcessing(dj.Computed):
         probe_part_number = (ephys.Probe & (ephys.ProbeInsertion & key)).fetch1("probe_part_number")
 
         num_channels = len(ephys.ElectrodeConfig.Electrode & key)
-        fs_hz = NP2_FS_HZ
+
         # Neuropixels 2.0 gain - TODO: read this from the metadata
-        gain_to_uV = 3.05176
-        offset_to_uV = -2048 * gain_to_uV
+        fs_hz = NP2_FS_HZ
+
+        # Take device_name from any epoch in block
+        device_name = (ephys.EphysEpochConfig & key).to_dicts()[-1].get("device_name")
+
+        if "Beta" in device_name:
+            device_info = NP_device_info["NeuropixelsV2Beta"]
+        elif "V1" in device_name:
+            device_info = NP_device_info["NeuropixelsV1"]
+        else:
+            # The choice to use standard NP2 keeps backwards compatibility
+            # TODO: update to not make assumptions if we get all device up to date in database.
+            logger.warning(
+                f"Cannot resolve gain and offset values for device_name {device_name}. "
+                "Assume values from standard NP2."
+            )
+            device_info = NP_device_info["NeuropixelsV2"]
+
+        gain_to_uV = device_info["gain_to_uV"]
+        offset_to_uV = device_info["offset_to_uV"]
 
         return (
             ephys_files,
