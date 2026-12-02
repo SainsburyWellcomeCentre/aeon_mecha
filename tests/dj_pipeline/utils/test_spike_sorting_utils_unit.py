@@ -12,35 +12,6 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
-class TestResolveAnalyzerDir:
-    """resolve_analyzer_dir picks the binary dir if present, else the zarr dir."""
-
-    def test_binary_dir_when_present(self, tmp_path):
-        (tmp_path / "sorting_analyzer").mkdir()
-        from aeon.dj_pipeline.utils.spike_sorting_utils import resolve_analyzer_dir
-
-        assert resolve_analyzer_dir(tmp_path) == tmp_path / "sorting_analyzer"
-
-    def test_zarr_dir_when_only_zarr_present(self, tmp_path):
-        (tmp_path / "sorting_analyzer.zarr").mkdir()
-        from aeon.dj_pipeline.utils.spike_sorting_utils import resolve_analyzer_dir
-
-        assert resolve_analyzer_dir(tmp_path) == tmp_path / "sorting_analyzer.zarr"
-
-    def test_raises_when_neither_present(self, tmp_path):
-        from aeon.dj_pipeline.utils.spike_sorting_utils import resolve_analyzer_dir
-
-        with pytest.raises(FileNotFoundError):
-            resolve_analyzer_dir(tmp_path)
-
-    def test_binary_dir_preferred_when_both_present(self, tmp_path):
-        (tmp_path / "sorting_analyzer").mkdir()
-        (tmp_path / "sorting_analyzer.zarr").mkdir()
-        from aeon.dj_pipeline.utils.spike_sorting_utils import resolve_analyzer_dir
-
-        assert resolve_analyzer_dir(tmp_path) == tmp_path / "sorting_analyzer"
-
-
 class TestStripNonNumericProperties:
     """strip_non_numeric_properties keeps numeric properties and removes the rest."""
 
@@ -238,10 +209,20 @@ class TestSortingPaths:
         assert sorting_paths.recording_pkl.exists()
         assert sorting_paths.remove_recording() == []
 
-    def test_find_analyzer(self, sorting_paths):
-        """find_analyzer finds the analyzer that analyzer_dir names."""
-        sorting_paths.analyzer_dir("zarr").mkdir(parents=True)
-        assert sorting_paths.find_analyzer() == sorting_paths.analyzer_dir("zarr")
+    @pytest.mark.parametrize(
+        ("present", "expected"),
+        [(["binary"], "binary"), (["zarr"], "zarr"), (["binary", "zarr"], "binary")],
+        ids=["binary", "zarr", "both-prefers-binary"],
+    )
+    def test_find_analyzer(self, sorting_paths, present, expected):
+        """find_analyzer finds the analyzer that analyzer_dir names, preferring binary."""
+        for save_format in present:
+            sorting_paths.analyzer_dir(save_format).mkdir(parents=True)
+        assert sorting_paths.find_analyzer() == sorting_paths.analyzer_dir(expected)
+
+    def test_find_analyzer_missing_raises(self, sorting_paths):
+        with pytest.raises(FileNotFoundError):
+            sorting_paths.find_analyzer()
 
     @pytest.mark.parametrize("save_format", ["zarr", "binary"])
     def test_recording_saved_like_preprocessing_is_found_and_loads(self, sorting_paths, save_format):
