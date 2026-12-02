@@ -211,14 +211,20 @@ def get_probe_id_and_part_number(
     """Extract probe identifier from metadata.
 
     For V2Beta hardware (no serial numbers): probe ID = "{device_name}_{label}"
+
     For V2 hardware: probe ID = serial number from GainCalibrationFileName.
         Returns None if the probe is disabled.
 
-    Two V2 metadata layouts are supported:
-        New (>= 2026): metadata["NeuropixelsV2A/B"] top-level device block with
-            an "Enable" flag and a single "ProbeConfiguration".
-        Old: metadata["Devices"]["NeuropixelsV2e"]["ConfigurationA/B"], with the
-            enable flag at metadata["Devices"]["ProbeA/B"] = "true"/"false".
+    Five metadata layouts are supported.
+    The probe configuration is either inside a subdict indicated by probe label, e.g.:
+        metadata/ephys/Headstage/ProbeA/
+        metadata/Devices/NeuropixelsV2A/
+        metadata/NeuropixelsV2A/
+    Here, whether or not a probe is enabled can be found in this subdict
+    Or indicated by headstage label, e.g.:
+        metadata/Devices/NeuropixelsV2E/
+        metdata/NeuropixelsV2E/
+    Here, whether or not a probe is anabled can be found in `metadata`.
 
     Args:
         metadata: Parsed Metadata.yml dict, or None
@@ -236,7 +242,7 @@ def get_probe_id_and_part_number(
     suffix = probe_label[len("Probe") :]  # "A", "B", ...
     probe_part_number = ""
 
-    # There are three formats for the metadata. We want the probe block which is either in e.g.:
+    # There are five formats for the metadata. We want the probe block which is either in e.g.:
     # metadata["ephys"]["Headstage"]["ProbeA"]
     # metadata["Devices"]["NeuropixelsV2A"] <- V2A refers to the probe label
     # metadata["NeuropixelsV2"]
@@ -263,22 +269,21 @@ def get_probe_id_and_part_number(
 
         else:
             headstage_block = device_metadata["NeuropixelsV2e"]
-            probe_configuration = headstage_block[f"Configuration{suffix}"]
+            # Either in e.g. ConfigurationA or e.g. ProbeConfigurationA
+            probe_configuration = (
+                headstage_block.get(f"ProbeConfiguration{suffix}")
+                or headstage_block[f"Configuration{suffix}"]
+            )
+
             # for this metadata, the enable is at e.g. root/ProbeA
             enable = device_metadata[f"Probe{suffix}"]
-
-    # else:
-    #     headstage_block = metadata["NeuropixelsV2e"]
-    #     probe_configuration = headstage_block[f"ProbeConfiguration{suffix}"]
-    #     # for this metadata, the enable is at e.g. root/ProbeA
-    #     enable = metadata[f"Probe{suffix}"]
 
     if str(enable).lower() == "false":
         return None, ""
 
     gain_file = probe_configuration.get("GainCalibrationFileName")
 
-    probe_id = _serial_from_gain_cal(gain_file)
+    probe_id = _serial_from_gain_cal(gain_file) or default_id
     return probe_id, probe_part_number
 
 
