@@ -237,11 +237,13 @@ def get_probe_id_and_part_number(
 
     # There are three formats for the metadata. We want the probe block which is either in e.g.:
     # metadata["ephys"]["Headstage"]["ProbeA"]
-    # metadata["Devices"]["NeuroPixelsV2A"]
+    # metadata["Devices"]["NeuropixelsV2A"] <- V2A refers to the probe label
+    # metadata["NeuropixelsV2"]
+    # metadata["Devices"]["NeuropixelsV2E"] <- V2E refers to the headstage model
     # metadata["NeuroPixelsV2E"]
 
     if metadata_ephys := metadata.get("ephys"):
-        probe_block = metadata_ephys.get["Headstage"][f"Probe{suffix}"]
+        probe_block = metadata_ephys["Headstage"][f"Probe{suffix}"]
         probe_configuration = probe_block["ProbeConfiguration"]
         enable = probe_block["Enable"]
 
@@ -250,17 +252,28 @@ def get_probe_id_and_part_number(
         for implant_metadata in implant_metadatas:
             if implant_metadata["Probe"] == f"Probe{suffix}":
                 probe_part_number = implant_metadata.get("ProbePartNumber", "")
-
-    elif device_metadata := metadata.get("Devices"):
-        probe_block = device_metadata[f"NeuropixelsV2{suffix}"]
-        probe_configuration = probe_block["ProbeConfiguration"]
-        enable = probe_configuration["Enable"]
-
     else:
-        probe_block = metadata["NeuropixelsV2e"]
-        probe_configuration = probe_block[f"ProbeConfiguration{suffix}"]
-        # for this metadata, the enable is at e.g. root/ProbeA
-        enable = metadata[f"Probe{suffix}"]
+        if "Devices" in metadata:
+            device_metadata = metadata["Devices"]
+        else:
+            device_metadata = metadata
+
+        if f"NeuropixelsV2{suffix}" in device_metadata:
+            probe_block = device_metadata[f"NeuropixelsV2{suffix}"]
+            probe_configuration = probe_block["ProbeConfiguration"]
+            enable = probe_configuration["Enable"]
+
+        else:
+            headstage_block = device_metadata["NeuropixelsV2e"]
+            probe_configuration = headstage_block[f"ProbeConfiguration{suffix}"]
+            # for this metadata, the enable is at e.g. root/ProbeA
+            enable = metadata[f"Probe{suffix}"]
+
+    # else:
+    #     headstage_block = metadata["NeuropixelsV2e"]
+    #     probe_configuration = headstage_block[f"ProbeConfiguration{suffix}"]
+    #     # for this metadata, the enable is at e.g. root/ProbeA
+    #     enable = metadata[f"Probe{suffix}"]
 
     if str(enable).lower() == "false":
         return None, ""
