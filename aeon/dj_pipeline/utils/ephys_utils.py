@@ -276,6 +276,8 @@ def find_or_create_probe_insertion(
     probe_id: str,
     probe_insertion_table,
     probe_table,
+    probe_label,
+    epoch_path,
 ) -> dict:
     """Find existing or create new ProbeInsertion for this (experiment, subject, probe).
 
@@ -287,6 +289,8 @@ def find_or_create_probe_insertion(
         probe_id: Probe identifier (serial number)
         probe_insertion_table: The ProbeInsertion table class
         probe_table: The Probe table class
+        probe_label: Label used in probe file (e.g. 'ProbeA')
+        epoch_path: Path to the epoch directory
 
     Returns:
         Dict with ProbeInsertion PK fields
@@ -303,28 +307,44 @@ def find_or_create_probe_insertion(
             "insertion_number": row["insertion_number"],
         }
 
-    # Create new ProbeInsertion with auto-assigned insertion_number
-    existing_nums = (
-        probe_insertion_table & {"experiment_name": experiment_name, "subject": subject}
-    ).to_arrays("insertion_number")
-    new_num = int(existing_nums.max()) + 1 if len(existing_nums) > 0 else 1
+    # See if we can read insertions from metadata
+    metadata = parse_epoch_metadata(epoch_path)
+    if metadata is None:
+        raise ValueError(f"Cannot find probe metadata in {epoch_path}.")
+
+    insertion_number = None
+    subject_metdata = metadata.get("subject")
+    if subject_metdata:
+        # using newest format (since golden arrow), where experimenter chooses insertion number
+        implants_metadata = subject_metdata["Implants"]
+        for probe_metadata in implants_metadata:
+            if probe_metadata["Probe"] == probe_label:
+                insertion_number = probe_metadata["InsertionNumber"]
+
+    # if we didn't find any metadata for that probe label
+    if insertion_number is None:
+        # Create new ProbeInsertion with auto-assigned insertion_number
+        existing_nums = (
+            probe_insertion_table & {"experiment_name": experiment_name, "subject": subject}
+        ).to_arrays("insertion_number")
+        insertion_number = int(existing_nums.max()) + 1 if len(existing_nums) > 0 else 1
 
     probe_insertion_table.insert1(
         {
             "experiment_name": experiment_name,
             "subject": subject,
-            "insertion_number": new_num,
+            "insertion_number": insertion_number,
             "probe": probe_id,
         }
     )
     logger.info(
         f"Created ProbeInsertion: experiment={experiment_name}, "
-        f"subject={subject}, insertion_number={new_num}, probe={probe_id}"
+        f"subject={subject}, insertion_number={insertion_number}, probe={probe_id}"
     )
     return {
         "experiment_name": experiment_name,
         "subject": subject,
-        "insertion_number": new_num,
+        "insertion_number": insertion_number,
     }
 
 

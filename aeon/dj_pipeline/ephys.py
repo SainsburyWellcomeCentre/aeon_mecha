@@ -370,6 +370,8 @@ class EphysEpochConfig(dj.Imported):
                 probe_id,
                 ProbeInsertion,
                 Probe,
+                label,
+                epoch_path,
             )
             insertion_entries.append({**key, **pi_key, "probe_label": label, **probe_to_econfig[label]})
 
