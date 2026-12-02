@@ -229,44 +229,43 @@ def get_probe_id_and_part_number(
     """
     default_id = f"{device_name}_{probe_label}"
 
-    # Only V2 hardware carries an enable flag and a serial in its metadata
-    if metadata is None or device_name != "NeuropixelsV2":
+    if metadata is None:
         return default_id, ""
 
     suffix = probe_label[len("Probe") :]  # "A", "B", ...
-
-    metadata_ephys = metadata.get("ephys", {})
-    new_block = metadata.get(f"NeuropixelsV2{suffix}", {})
-
     probe_part_number = ""
 
+    # There are three formats for the metadata. We want the probe block which is either in e.g.:
+    # metadata["ephys"]["Headstage"]["ProbeA"]
+    # metadata["Devices"]["NeuroPixelsV2A"]
+    # metadata["NeuroPixelsV2E"]
+
+    metadata_ephys = metadata.get("ephys", {})
+
     if metadata_ephys:
-        # then we're using the newest (golden_arrow) metadata
         metadata_headstage = metadata_ephys.get("Headstage")
-        metadata_probe = metadata_headstage.get(f"Probe{suffix}")
-        enable = metadata_probe.get("Enable")
-        probe_config = metadata_probe.get("ProbeConfiguration", {})
+        probe_block = metadata_headstage.get(f"Probe{suffix}")
+
+        # for this metadata format, we can also get the probe_part_number
         implant_metadatas = metadata["subject"]["Implants"]
         for implant_metadata in implant_metadatas:
             if implant_metadata["Probe"] == f"Probe{suffix}":
                 probe_part_number = implant_metadata.get("ProbePartNumber", "")
-    elif new_block:
-        # New metadata format: each probe is its own top-level device block
-        # "NeuropixelsV2A"/"NeuropixelsV2B" holding a single "ProbeConfiguration";
-        # the enable flag lives inside the block.
-        enable = new_block.get("Enable", "true")
-        probe_config = new_block.get("ProbeConfiguration", {})
 
+    elif device_metadata := metadata.get("Devices"):
+        probe_block = device_metadata[f"NeuropixelsV2{suffix}"]
     else:
-        # Old metadata format: Devices.NeuropixelsV2e.ConfigurationA/B, with the
-        # enable flag at Devices.ProbeA/B = "true"/"false".
-        devices = metadata.get("Devices", {})
-        enable = devices.get(probe_label, "true")
-        probe_config = devices.get("NeuropixelsV2e", {}).get(f"Configuration{suffix}", {})
+        headstage_block = metadata["NeuropixelsV2e"]
+        probe_block = headstage_block[f"ProbeConfiguration{suffix}"]
+        probe_block["Enable"] = metadata[f"Probe{suffix}"]
+
+    enable = probe_block.get(probe_label, "true")
+    gain_file = probe_block.get("GainCalibrationFileName")
 
     if str(enable).lower() == "false":
         return None, ""
-    probe_id = _serial_from_gain_cal(probe_config.get("GainCalibrationFileName")) or default_id
+
+    probe_id = _serial_from_gain_cal(gain_file)
     return probe_id, probe_part_number
 
 
