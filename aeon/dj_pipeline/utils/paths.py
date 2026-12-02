@@ -78,7 +78,7 @@ def get_sorting_root_dir(repository_name="ceph_aeon") -> pathlib.Path:
 def scratch_recording_dir(recording_dir: str | pathlib.Path) -> pathlib.Path:
     """Scratch location for the large, regenerable recording intermediate.
 
-    The preprocessed ``recording.zarr`` / ``recording.dat`` is only read by the sorting
+    The preprocessed ``recording.zarr`` / ``recording/`` is only read by the sorting
     step and is not DB-tracked, so it belongs on the non-backed-up scratch filesystem
     rather than the backed-up ceph store. The scratch root (``ceph_aeon_scratch`` in
     ``repository_config``, default ``/ceph/scratch``) mirrors the ceph sub-path 1:1, so
