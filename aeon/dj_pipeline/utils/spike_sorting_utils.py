@@ -15,7 +15,7 @@ from pathlib import Path
 import datajoint as dj
 import numpy as np
 
-from aeon.dj_pipeline.utils.paths import scratch_recording_dir
+import aeon.dj_pipeline as _pipeline
 
 logger = dj.logger
 
@@ -89,7 +89,7 @@ class SortingPaths:
     Everything is under ``task_dir`` in the backed-up ``ceph_aeon`` store (``/ceph/aeon``)
     except the large preprocessed recording, which goes to the mirror of ``task_dir``
     under the non-backed-up ``ceph_aeon_scratch`` root (``/ceph/scratch``; see
-    ``scratch_recording_dir``)::
+    ``scratch_dir``)::
 
         <task_dir>/si_recording.pkl            PreProcessing: the recording recipe
         <scratch_dir>/recording[.zarr]         PreProcessing: the saved recording,
@@ -114,8 +114,25 @@ class SortingPaths:
 
     @property
     def scratch_dir(self) -> Path:
-        """Scratch directory for the saved recording (``task_dir`` if no scratch root)."""
-        return scratch_recording_dir(self.task_dir)
+        """Mirror of ``task_dir`` under the scratch root for the saved recording.
+
+        The preprocessed recording is only read by the sorting step and is not DB-tracked,
+        so it goes on the non-backed-up scratch filesystem. The scratch root
+        (``ceph_aeon_scratch`` in ``repository_config``, default ``/ceph/scratch``) mirrors
+        the ``ceph_aeon`` sub-path.
+
+        Falls back to ``task_dir`` when the scratch root is unset or not an existing
+        directory (e.g. local/CI machines without ``/ceph/scratch``), or ``task_dir`` is
+        not under ``ceph_aeon``.
+        """
+        scratch_root = _pipeline.repository_config.get("ceph_aeon_scratch")
+        if not scratch_root or not Path(scratch_root).is_dir():
+            return self.task_dir
+        try:
+            rel = self.task_dir.relative_to(_pipeline.repository_config["ceph_aeon"])
+        except ValueError:
+            return self.task_dir
+        return Path(scratch_root) / rel
 
     @property
     def recording_save_path(self) -> Path:

@@ -167,14 +167,26 @@ class TestSortingPaths:
         assert sorting_paths.analyzer_dir("zarr") == task_dir / "sorting_analyzer.zarr"
         assert sorting_paths.analyzer_dir("binary") == task_dir / "sorting_analyzer"
 
-    def test_scratch_falls_back_to_task_dir(self, tmp_path, monkeypatch):
-        """Without a scratch root (local/CI), the recording is kept in task_dir itself."""
+    @pytest.mark.parametrize(
+        ("config", "expected"),
+        [
+            ({"ceph_aeon": "{tmp}", "ceph_aeon_scratch": "{tmp}/scratch"}, "scratch/task"),
+            ({"ceph_aeon": "{tmp}"}, "task"),
+            ({"ceph_aeon": "{tmp}", "ceph_aeon_scratch": "{tmp}/missing_scratch"}, "task"),
+            ({"ceph_aeon": "{tmp}/elsewhere", "ceph_aeon_scratch": "{tmp}"}, "task"),
+        ],
+        ids=["mirrors-task-dir", "no-scratch-root", "scratch-root-missing", "task-dir-outside-ceph"],
+    )
+    def test_scratch_dir(self, tmp_path, monkeypatch, config, expected):
+        """scratch_dir mirrors task_dir under the scratch root, else falls back to task_dir."""
         import aeon.dj_pipeline as pipeline
         from aeon.dj_pipeline.utils.spike_sorting_utils import SortingPaths
 
-        monkeypatch.setattr(pipeline, "repository_config", {"ceph_aeon": str(tmp_path)})
+        (tmp_path / "scratch").mkdir()
+        config = {k: v.format(tmp=tmp_path) for k, v in config.items()}
+        monkeypatch.setattr(pipeline, "repository_config", config)
         paths = SortingPaths(tmp_path / "task")
-        assert paths.scratch_dir == paths.task_dir
+        assert paths.scratch_dir == tmp_path / expected
 
     @pytest.mark.parametrize("name", ["recording.zarr", "recording"])
     def test_find_recording(self, sorting_paths, name):
