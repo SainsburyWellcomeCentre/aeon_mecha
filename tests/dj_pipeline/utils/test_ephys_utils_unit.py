@@ -217,7 +217,7 @@ class TestFindNearestWindow:
 
 def _gain_cal(serial):
     """GainCalibrationFileName entry as Bonsai writes it: a Windows path with the serial as parent dir."""
-    return {"GainCalibrationFileName": f"Z:\\aeon\\code\\{serial}\\file.csv"}
+    return {"GainCalibrationFileName": f"Z:\\aeon\\code\\{serial}\\{serial}_file.csv"}
 
 
 def _old_layout(probe_a="true", config_a=None):
