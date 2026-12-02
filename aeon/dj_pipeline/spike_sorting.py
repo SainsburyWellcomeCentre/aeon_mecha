@@ -55,11 +55,11 @@ NP_device_info = {
         "gain_to_uV": 1_171.875,
         "offset_to_uV": 600_000,
     },
-    "NeuropixelsV2": {
+    "NeuroPixelsV2": {
         "gain_to_uV": 3.05176,
         "offset_to_uV": -6250,
     },
-    "NeuropixelsV2Beta": {
+    "NeuroPixelsV2Beta": {
         "gain_to_uV": 0.76294,
         "offset_to_uV": -6250,
     },
@@ -276,16 +276,18 @@ class PreProcessing(dj.Computed):
 
         num_channels = len(ephys.ElectrodeConfig.Electrode & key)
 
-        # Neuropixels 2.0 gain - TODO: read this from the metadata
+        # Neuropixels sampling frequency - TODO: read this from the metadata
         fs_hz = NP2_FS_HZ
 
         # Take device_name from any epoch in block
-        device_name = (ephys.EphysEpochConfig & key).to_dicts()[-1].get("device_name")
+        device_name = (ephys.EphysEpochConfig & epoch_insertion).fetch1("device_name")
 
-        if "Beta" in device_name:
-            device_info = NP_device_info["NeuropixelsV2Beta"]
-        elif "V1" in device_name:
-            device_info = NP_device_info["NeuropixelsV1"]
+        if "V1" in device_name:
+            device_info = NP_device_info["NeuroPixelsV1"]
+        elif "V2" in device_name:
+            device_info = NP_device_info["NeuroPixelsV2"]
+        elif "Beta" in device_name:
+            device_info = NP_device_info["NeuroPixelsV2Beta"]
         else:
             # The choice to use standard NP2 keeps backwards compatibility
             # TODO: update to not make assumptions if we get all device up to date in database.
@@ -293,7 +295,7 @@ class PreProcessing(dj.Computed):
                 f"Cannot resolve gain and offset values for device_name {device_name}. "
                 "Assume values from standard NP2."
             )
-            device_info = NP_device_info["NeuropixelsV2"]
+            device_info = NP_device_info["NeuroPixelsV2"]
 
         gain_to_uV = device_info["gain_to_uV"]
         offset_to_uV = device_info["offset_to_uV"]
