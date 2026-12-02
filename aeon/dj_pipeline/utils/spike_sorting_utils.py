@@ -153,7 +153,7 @@ class SortingPaths:
         )
 
     def existing_recordings(self) -> list[Path]:
-        """Return the saved recordings on scratch: none, or one zarr or binary folder."""
+        """Return the list of saved recordings on scratch."""
         return sorted(self.scratch_dir.glob("recording*"))
 
     def find_recording(self) -> Path:
