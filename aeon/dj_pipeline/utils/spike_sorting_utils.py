@@ -82,25 +82,6 @@ def extend_clock(onix_ts: np.ndarray, n_samples: int, max_extrapolation: int, na
     return np.concatenate([onix_ts, tail[-1] + extra])
 
 
-def resolve_analyzer_dir(output_dir: Path) -> Path:
-    """Find sorting analyzer directory, checking both binary and zarr paths.
-
-    Raises:
-        FileNotFoundError: If neither sorting_analyzer nor sorting_analyzer.zarr exists.
-    """
-    analyzer_dir = output_dir / "sorting_analyzer"
-    if analyzer_dir.exists():
-        return analyzer_dir
-    analyzer_dir = output_dir / "sorting_analyzer.zarr"
-    if analyzer_dir.exists():
-        return analyzer_dir
-    raise FileNotFoundError(
-        f"Sorting analyzer directory not found in {output_dir} "
-        f"(checked sorting_analyzer and sorting_analyzer.zarr). "
-        f"Please verify the key is correct and that PreProcessing has been run for this block."
-    )
-
-
 @dataclass(frozen=True)
 class SortingPaths:
     """Where the files of one sorting task (block x electrode group x paramset) live.
@@ -156,8 +137,20 @@ class SortingPaths:
         return self.task_dir / ("sorting_analyzer.zarr" if save_format == "zarr" else "sorting_analyzer")
 
     def find_analyzer(self) -> Path:
-        """Return the existing sorting analyzer folder (see ``resolve_analyzer_dir``)."""
-        return resolve_analyzer_dir(self.task_dir)
+        """Return the existing sorting analyzer folder, preferring binary over zarr.
+
+        Raises:
+            FileNotFoundError: If neither sorting_analyzer nor sorting_analyzer.zarr exists.
+        """
+        for save_format in ("binary", "zarr"):
+            analyzer_dir = self.analyzer_dir(save_format)
+            if analyzer_dir.exists():
+                return analyzer_dir
+        raise FileNotFoundError(
+            f"Sorting analyzer directory not found in {self.task_dir} "
+            f"(checked sorting_analyzer and sorting_analyzer.zarr). "
+            f"Please verify the key is correct and that PreProcessing has been run for this block."
+        )
 
     def existing_recordings(self) -> list[Path]:
         """Return the saved recordings on scratch: none, or one zarr or binary folder."""
