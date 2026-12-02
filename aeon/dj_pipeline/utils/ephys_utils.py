@@ -95,14 +95,15 @@ def read_onix_ts(clock_file):
 def _serial_from_gain_cal(gain_cal: str | None) -> str | None:
     r"""Extract the numeric probe serial from a GainCalibrationFileName path.
 
-    The serial is the name of the parent directory, e.g.
+    The serial is the name of start of the file e.g.
     ``...\\23107805942\\23107805942_gainCalValues.csv`` -> ``"23107805942"``.
     Returns None if absent or non-numeric.
     """
     if not gain_cal:
         return None
     try:
-        serial = PureWindowsPath(gain_cal).parent.name
+        serial = PureWindowsPath(gain_cal).name.split("_")[0]
+
     except Exception:  # noqa: BLE001
         logger.debug(f"Failed to extract serial from GainCalibrationFileName: {gain_cal}")
         return None
