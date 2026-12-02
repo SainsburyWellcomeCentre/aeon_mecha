@@ -350,19 +350,24 @@ class EphysEpochConfig(dj.Imported):
         insertion_entries = []
         for label in active_labels:
             probe_id = probe_label_to_id[label]
-            if label not in probe_assignments:
-                raise KeyError(
-                    f"Probe '{label}' (serial={probe_id}) is active in this epoch but "
-                    f"has no assignment. Available: {list(probe_assignments.keys())}. "
-                    f"If this is a new probe, add it to probe_assignments.json."
-                )
-            if label not in probe_to_econfig:
-                raise RuntimeError(
-                    f"Probe '{label}' is active but has no resolved ElectrodeConfig. "
-                    f"Metadata.yml's ProbeInterfaceFileName for {label} may be missing "
-                    f"or its JSON cannot be located. This is an invariant violation."
-                )
-            subject = probe_assignments[label]["subject"]
+            if probe_assignments:
+                if label not in probe_assignments:
+                    raise KeyError(
+                        f"Probe '{label}' (serial={probe_id}) is active in this epoch but "
+                        f"has no assignment. Available: {list(probe_assignments.keys())}. "
+                        f"If this is a new probe, add it to probe_assignments.json."
+                    )
+                if label not in probe_to_econfig:
+                    raise RuntimeError(
+                        f"Probe '{label}' is active but has no resolved ElectrodeConfig. "
+                        f"Metadata.yml's ProbeInterfaceFileName for {label} may be missing "
+                        f"or its JSON cannot be located. This is an invariant violation."
+                    )
+                subject = probe_assignments[label]["subject"]
+            else:
+                # if using metadata since golden arrow, subject is taken from metadata file during
+                # find_or_create_probe_insertion
+                subject = None
 
             pi_key = find_or_create_probe_insertion(
                 key["experiment_name"],

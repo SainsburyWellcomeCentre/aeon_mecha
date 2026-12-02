@@ -272,7 +272,7 @@ def get_probe_id_and_part_number(
 
 def find_or_create_probe_insertion(
     experiment_name: str,
-    subject: str,
+    subject: str | None,
     probe_id: str,
     probe_insertion_table,
     probe_table,
@@ -296,9 +296,7 @@ def find_or_create_probe_insertion(
         Dict with ProbeInsertion PK fields
     """
     # Check if a ProbeInsertion already exists for this probe + subject + experiment
-    existing = (
-        probe_insertion_table & {"experiment_name": experiment_name, "subject": subject, "probe": probe_id}
-    ).to_dicts()
+    existing = (probe_insertion_table & {"experiment_name": experiment_name, "probe": probe_id}).to_dicts()
     if existing:
         row = existing[0]
         return {
@@ -313,10 +311,11 @@ def find_or_create_probe_insertion(
         raise ValueError(f"Cannot find probe metadata in {epoch_path}.")
 
     insertion_number = None
-    subject_metdata = metadata.get("subject")
-    if subject_metdata:
+    subject_metadata = metadata.get("subject")
+    if subject_metadata:
+        subject = subject_metadata["Subject"]
         # using newest format (since golden arrow), where experimenter chooses insertion number
-        implants_metadata = subject_metdata["Implants"]
+        implants_metadata = subject_metadata["Implants"]
         for probe_metadata in implants_metadata:
             if probe_metadata["Probe"] == probe_label:
                 insertion_number = probe_metadata["InsertionNumber"]
@@ -356,7 +355,7 @@ def read_probe_assignments(
     probe_info: dict[str, str],
     *,
     override_dir: "Path | None" = None,
-) -> dict:
+) -> dict | None:
     """Read subject-probe mapping from file or carry forward from previous epoch.
 
     Priority:
@@ -420,15 +419,8 @@ def read_probe_assignments(
             )
             return carried
 
-    # Nothing found
-    raise FileNotFoundError(
-        f"No probe_assignments.json found in {epoch_path} and no previous "
-        f"EphysEpoch with probe insertions found for experiment "
-        f"'{key['experiment_name']}'. Create a probe_assignments.json file "
-        f"in the first epoch directory with format:\n"
-        f'{{\n  "version": 1,\n  "probe_assignments": {{\n'
-        f'    "<probe_serial>": {{"subject": "<subject_name>"}}\n  }}\n}}'
-    )
+    # Nothing found - ok for new metadata format
+    return None
 
 
 def _parse_probe_assignments_file(json_path: Path, probe_info: dict[str, str]) -> dict:
@@ -574,7 +566,7 @@ def parse_metadata_probe_configs(epoch_path: Path) -> dict[str, str | None]:
     """
     data = parse_epoch_metadata(epoch_path)
     if data is None:
-        raise FileNotFoundError("Could not find Epoch Metadata file in {epoch_path}.")
+        raise FileNotFoundError(f"Could not find Epoch Metadata file in {epoch_path}.")
 
     result: dict[str, str | None] = {}
 
