@@ -1090,11 +1090,12 @@ class SyncedSpikes(dj.Imported):
             # TODO: when all data have `ephys_num_samples`, delete this if statement
             if amp_len is None:
                 # All ingested arrow data has `ephys_num_samples`, so just need to do this for binary files
+                num_channels = len(ephys.ElectrodeConfig.Electrode & key)
                 ephys_dir = acquisition.Experiment.get_data_directory(key, directory_type=dir_type)
                 amp_len = read_amplifier_recording(
                     ephys_dir / clock_file.replace("Clock", "AmplifierData"),
                     NP2_FS_HZ,
-                    384,
+                    num_channels,
                 ).get_num_samples()
 
             ephys_dir = acquisition.Experiment.get_data_directory(key, directory_type=dir_type)
