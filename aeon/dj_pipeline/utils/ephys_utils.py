@@ -174,8 +174,8 @@ def read_amplifier_recording(
 ):
     """Read an AmplifierData file as a SpikeInterface recording.
 
-    Reads the compressed ``.zarr`` twin if present, else the raw ``.bin``
-    (see ``resolve_ephys_file``).
+    Reads the compressed ``.zarr`` twin if present. If not present reads either
+    the raw ``.bin`` file or the raw ``.arrow`` file.
 
     Args:
         raw_ephys_path: absolute path to recording file
