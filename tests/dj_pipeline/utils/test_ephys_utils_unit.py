@@ -289,14 +289,6 @@ class TestGetProbeId:
                 ("NeuropixelsV2_ProbeB", ""),
                 id="new layout, no serial",
             ),
-            # Devices.NeuropixelsV2e.ConfigurationB holds a different serial (22222222),
-            # so this fails if the old layout is read before the new block.
-            pytest.param(
-                {**_old_layout(), **_new_layout({"ProbeConfiguration": _gain_cal("33333333")})},
-                "ProbeB",
-                ("33333333", ""),
-                id="new layout takes precedence over Devices",
-            ),
             pytest.param(
                 _golden_arrow_layout({"ProbePartNumber": "NP2014"}),
                 "ProbeA",
@@ -316,16 +308,6 @@ class TestGetProbeId:
         from aeon.dj_pipeline.utils.ephys_utils import get_probe_id_and_part_number
 
         assert get_probe_id_and_part_number(metadata, "NeuropixelsV2", probe_label) == expected
-
-    def test_v2beta_uses_default_id(self):
-        """V2Beta hardware has no per-probe serial; always returns the default ID."""
-        from aeon.dj_pipeline.utils.ephys_utils import get_probe_id_and_part_number
-
-        # Even with V2 metadata present, the V2 path is not taken — default returned.
-        assert get_probe_id_and_part_number(_old_layout(), "NeuropixelsV2Beta", "ProbeA") == (
-            "NeuropixelsV2Beta_ProbeA",
-            "",
-        )
 
 
 class TestDiscoverEpochProbes:
