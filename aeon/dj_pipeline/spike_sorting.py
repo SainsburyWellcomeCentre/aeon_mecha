@@ -153,6 +153,38 @@ class SortingTask(dj.Manual):
     -> SortingParamSet
     """
 
+    @classmethod
+    def infer_output_dir(cls, key: dict[str, Any], mkdir: bool = False) -> Path:
+        """Generate standardized output directory path for sorting results.
+
+        Args:
+            key: Sorting task key with experiment, block, and parameter info
+            mkdir: Create directory if it doesn't exist
+
+        Returns:
+            Path to the sorting output directory
+        """
+        sorting_method = (SortingMethod * SortingParamSet & key).fetch1("sorting_method")
+        start_str = key["block_start"].strftime("%Y-%m-%dT%H-%M-%S")
+        end_str = key["block_end"].strftime("%Y-%m-%dT%H-%M-%S")
+
+        output_dir = (
+            get_sorting_root_dir()
+            / key["experiment_name"]
+            / key["subject"]
+            / f"insertion_{key['insertion_number']}"
+            / "ephys_blocks"
+            / f"{start_str}_{end_str}"
+            / key["electrode_group"]
+            / f"{sorting_method}_{key['paramset_id']}"
+        )
+
+        if mkdir:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            logger.info(f"{output_dir} created!")
+
+        return output_dir
+
 
 @schema
 class PreProcessing(dj.Computed):
@@ -171,40 +203,6 @@ class PreProcessing(dj.Computed):
         ---
         file: <filepath@dj_store>
         """
-
-    @classmethod
-    def infer_output_dir(cls, key: dict[str, Any], relative: bool = False, mkdir: bool = False) -> Path:
-        """Generate standardized output directory path for sorting results.
-
-        Args:
-            key: Sorting task key with experiment, block, and parameter info
-            relative: Return path relative to sorting root directory
-            mkdir: Create directory if it doesn't exist
-
-        Returns:
-            Path to the sorting output directory
-        """
-        sorting_root_dir = get_sorting_root_dir()
-        sorting_method = (SortingMethod * SortingParamSet & key).fetch1("sorting_method")
-        start_str = key["block_start"].strftime("%Y-%m-%dT%H-%M-%S")
-        end_str = key["block_end"].strftime("%Y-%m-%dT%H-%M-%S")
-
-        output_dir = (
-            sorting_root_dir
-            / key["experiment_name"]
-            / key["subject"]
-            / f"insertion_{key['insertion_number']}"
-            / "ephys_blocks"
-            / f"{start_str}_{end_str}"
-            / key["electrode_group"]
-            / f"{sorting_method}_{key['paramset_id']}"
-        )
-
-        if mkdir:
-            output_dir.mkdir(parents=True, exist_ok=True)
-            logger.info(f"{output_dir} created!")
-
-        return output_dir.relative_to(sorting_root_dir) if relative else output_dir
 
     @classmethod
     def paths(cls, key: dict[str, Any]) -> SortingPaths:
@@ -226,7 +224,7 @@ class PreProcessing(dj.Computed):
         si_pipeline = resolve_preprocessing_pipeline(params.get("SI_PREPROCESSING_PARAMS") or {})
 
         # Create output directory
-        paths = SortingPaths(self.infer_output_dir(key, mkdir=True))
+        paths = SortingPaths(SortingTask.infer_output_dir(key, mkdir=True))
 
         # Load ephys data
         ephys_files, dir_types, num_samples_per_chunk = (
