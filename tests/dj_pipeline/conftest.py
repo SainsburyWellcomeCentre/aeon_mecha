@@ -1054,7 +1054,7 @@ def ephys_sorting_injected(
             "electrode_group": "shank3",
             "paramset_id": "400",
         }
-        output_dir = spike_sorting.PreProcessing.infer_output_dir(task_key, mkdir=True)
+        output_dir = spike_sorting.SortingTask.infer_output_dir(task_key, mkdir=True)
 
         test_sorting_dir = output_dir / "spike_sorting"
         if not test_sorting_dir.exists():
