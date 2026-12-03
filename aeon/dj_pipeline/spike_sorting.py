@@ -372,11 +372,12 @@ class PreProcessing(dj.Computed):
         paths.scratch_dir.mkdir(parents=True, exist_ok=True)
 
         # path could be a `.zarr` or a binary folder
-        existing_rec_paths = paths.existing_recordings()
-        if len(existing_rec_paths) > 1:
-            raise ValueError(f"Found several recordings in {paths.scratch_dir}. Expecting zero or one.")
-        if existing_rec_paths:
-            existing_rec_path = existing_rec_paths[0]
+        try:
+            # ``find_recording`` raises ValueError if multiple recordings are found
+            existing_rec_path = paths.find_recording()
+        except FileNotFoundError:
+            existing_rec_path = None
+        if existing_rec_path is not None:
             try:
                 saved_num_samples = si.load(existing_rec_path).get_num_samples()
             except Exception as e:
