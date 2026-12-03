@@ -169,10 +169,6 @@ class SortingPaths:
             f"Please verify the key is correct and that PreProcessing has been run for this block."
         )
 
-    def existing_recordings(self) -> list[Path]:
-        """Return the list of saved recordings on scratch."""
-        return sorted(self.scratch_dir.glob("recording*"))
-
     def find_recording(self) -> Path:
         """Return the saved recording, ready to pass to ``si.load``.
 
@@ -182,7 +178,7 @@ class SortingPaths:
             ValueError: More than one recording exists, e.g. both a zarr and a binary
                 folder, so it is unclear which one to use.
         """
-        recordings = self.existing_recordings()
+        recordings = sorted(self.scratch_dir.glob("recording*"))
         if not recordings:
             raise FileNotFoundError(
                 f"No preprocessed recording found in {self.scratch_dir}. It is deleted after "
@@ -195,13 +191,13 @@ class SortingPaths:
 
     def remove_recording(self) -> list[Path]:
         """Delete the saved recording(s) from scratch and return what was deleted."""
-        removed = self.existing_recordings()
-        for path in removed:
+        recordings = sorted(self.scratch_dir.glob("recording*"))
+        for path in recordings:
             if path.is_dir():
                 shutil.rmtree(path, ignore_errors=True)
             else:
                 path.unlink(missing_ok=True)
-        return removed
+        return recordings
 
 
 def strip_non_numeric_properties(si_recording) -> None:

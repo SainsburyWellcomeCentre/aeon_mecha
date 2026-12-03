@@ -197,7 +197,6 @@ class TestSortingPaths:
 
     def test_find_recording_missing_raises(self, sorting_paths):
         """A missing recording (e.g. deleted after PostProcessing) raises FileNotFoundError."""
-        assert sorting_paths.existing_recordings() == []
         with pytest.raises(FileNotFoundError, match="re-populate"):
             sorting_paths.find_recording()
 
@@ -217,7 +216,7 @@ class TestSortingPaths:
         removed = sorting_paths.remove_recording()
 
         assert removed == [sorting_paths.scratch_dir / "recording.zarr"]
-        assert sorting_paths.existing_recordings() == []
+        assert not (sorting_paths.scratch_dir / "recording.zarr").exists()
         assert sorting_paths.recording_pkl.exists()
         assert sorting_paths.remove_recording() == []
 
