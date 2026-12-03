@@ -1068,7 +1068,7 @@ class SyncedSpikes(dj.Imported):
 
         # Load ephys onix times
         _clock_query = (
-            ephys.EphysChunk.File
+            ephys.EphysChunk.File * ephys.EphysChunk.proj("ephys_num_samples")
             & (ephys.EphysBlockInfo.Chunk & key)
             & ["file_name LIKE '%Clock%.bin'", "file_name LIKE '%Probe%.arrow'"]
         )
@@ -1085,7 +1085,7 @@ class SyncedSpikes(dj.Imported):
         for clock_row in _clock_rows:
             clock_file = clock_row["file_path"]
             dir_type = clock_row["directory_type"]
-            amp_len = clock_row.get("ephys_num_samples")
+            amp_len = clock_row["ephys_num_samples"]
 
             # TODO: when all data have `ephys_num_samples`, delete this if statement
             if amp_len is None:
