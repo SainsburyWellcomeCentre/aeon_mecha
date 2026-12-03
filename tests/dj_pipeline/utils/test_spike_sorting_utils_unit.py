@@ -6,8 +6,12 @@ aeon.dj_pipeline are done inside test methods (not at module level) so pytest
 collection does not trigger aeon/dj_pipeline/__init__.py schema activation.
 """
 
+import os
+
 import numpy as np
 import pytest
+import spikeinterface as si
+from spikeinterface.core.testing import check_recordings_equal
 
 pytestmark = pytest.mark.unit
 
@@ -16,8 +20,6 @@ class TestStripNonNumericProperties:
     """strip_non_numeric_properties keeps numeric properties and removes the rest."""
 
     def _make_recording(self):
-        import spikeinterface as si
-
         traces = np.zeros((1000, 4), dtype="int16")
         return si.NumpyRecording(traces, sampling_frequency=30000.0)
 
@@ -53,16 +55,12 @@ class TestForkSafeJobKwargs:
     """fork_safe_job_kwargs caps the worker count to the cgroup allocation, no fork."""
 
     def test_respects_cpu_affinity(self, monkeypatch):
-        import os
-
         from aeon.dj_pipeline.utils.spike_sorting_utils import fork_safe_job_kwargs
 
         monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0, 1, 2, 3}, raising=False)
         assert fork_safe_job_kwargs("30s")["n_jobs"] == 4
 
     def test_caps_at_max_jobs(self, monkeypatch):
-        import os
-
         from aeon.dj_pipeline.utils.spike_sorting_utils import fork_safe_job_kwargs
 
         monkeypatch.setattr(os, "sched_getaffinity", lambda pid: set(range(64)), raising=False)
@@ -74,16 +72,12 @@ class TestForkSafeJobKwargs:
         ids=["serial", "lower", "none", "minus_one", "fraction", "above_default"],
     )
     def test_max_jobs_from_paramset(self, monkeypatch, max_jobs, expected):
-        import os
-
         from aeon.dj_pipeline.utils.spike_sorting_utils import fork_safe_job_kwargs
 
         monkeypatch.setattr(os, "sched_getaffinity", lambda pid: set(range(64)), raising=False)
         assert fork_safe_job_kwargs("30s", max_jobs=max_jobs)["n_jobs"] == expected
 
     def test_fallback_to_cpu_count_without_affinity(self, monkeypatch):
-        import os
-
         from aeon.dj_pipeline.utils.spike_sorting_utils import fork_safe_job_kwargs
 
         monkeypatch.delattr(os, "sched_getaffinity", raising=False)
@@ -91,8 +85,6 @@ class TestForkSafeJobKwargs:
         assert fork_safe_job_kwargs("30s")["n_jobs"] == 6
 
     def test_thread_pool_and_chunk_passthrough(self, monkeypatch):
-        import os
-
         from aeon.dj_pipeline.utils.spike_sorting_utils import fork_safe_job_kwargs
 
         monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0, 1}, raising=False)
@@ -195,20 +187,23 @@ class TestSortingPaths:
         recording_path.mkdir(parents=True)
         assert sorting_paths.find_recording() == recording_path
 
-    def test_find_recording_missing_raises(self, sorting_paths):
-        """A missing recording (e.g. deleted after PostProcessing) raises FileNotFoundError."""
-        with pytest.raises(FileNotFoundError, match="re-populate"):
-            sorting_paths.find_recording()
-
-    def test_find_recording_several_raise(self, sorting_paths):
-        """A zarr and a binary folder side by side is ambiguous and raises."""
-        (sorting_paths.scratch_dir / "recording.zarr").mkdir(parents=True)
-        (sorting_paths.scratch_dir / "recording").mkdir()
-        with pytest.raises(ValueError, match="several recordings"):
+    @pytest.mark.parametrize(
+        ("names", "error", "match"),
+        [
+            ([], FileNotFoundError, "re-populate"),
+            (["recording.zarr", "recording"], ValueError, "several recordings"),
+        ],
+        ids=["missing", "several"],
+    )
+    def test_find_recording_raises(self, sorting_paths, names, error, match):
+        """Missing recording (e.g. deleted after PostProcessing) or both zarr and binary folder exist."""
+        for name in names:
+            (sorting_paths.scratch_dir / name).mkdir(parents=True)
+        with pytest.raises(error, match=match):
             sorting_paths.find_recording()
 
     def test_remove_recording(self, sorting_paths):
-        """Saved recordings are deleted from scratch; the recipe on ceph is kept."""
+        """Saved recordings are deleted from scratch; ``si_recording.pkl`` on ceph is kept."""
         (sorting_paths.scratch_dir / "recording.zarr" / "traces").mkdir(parents=True)
         sorting_paths.recording_pkl.parent.mkdir(parents=True)
         sorting_paths.recording_pkl.touch()
@@ -222,33 +217,29 @@ class TestSortingPaths:
 
     @pytest.mark.parametrize(
         ("present", "expected"),
-        [(["binary"], "binary"), (["zarr"], "zarr"), (["binary", "zarr"], "binary")],
+        [
+            (["sorting_analyzer"], "sorting_analyzer"),
+            (["sorting_analyzer.zarr"], "sorting_analyzer.zarr"),
+            (["sorting_analyzer", "sorting_analyzer.zarr"], "sorting_analyzer"),
+        ],
         ids=["binary", "zarr", "both-prefers-binary"],
     )
     def test_find_analyzer(self, sorting_paths, present, expected):
-        """find_analyzer finds the analyzer that analyzer_dir names, preferring binary."""
-        for save_format in present:
-            sorting_paths.analyzer_dir(save_format).mkdir(parents=True)
-        assert sorting_paths.find_analyzer() == sorting_paths.analyzer_dir(expected)
+        """find_analyzer finds the binary or zarr analyzer folder, preferring binary."""
+        for name in present:
+            (sorting_paths.task_dir / name).mkdir(parents=True)
+        assert sorting_paths.find_analyzer() == sorting_paths.task_dir / expected
 
-    def test_find_analyzer_missing_raises(self, sorting_paths):
+    def test_find_analyzer_raises(self, sorting_paths):
+        """Neither analyzer folder exists."""
         with pytest.raises(FileNotFoundError):
             sorting_paths.find_analyzer()
 
     @pytest.mark.parametrize("save_format", ["zarr", "binary"])
-    def test_recording_saved_like_preprocessing_is_found_and_loads(self, sorting_paths, save_format):
-        """A recording saved the way PreProcessing saves it is found and loads intact.
-
-        Guards the naming convention: PreProcessing saves to ``recording_save_path`` and
-        SpikeInterface appends ``.zarr`` for the zarr format.
-        """
-        import spikeinterface as si
-
+    def test_find_recording_after_save(self, sorting_paths, save_format):
+        """A recording saved to ``recording_save_path`` (as PreProcessing does) is found and loads."""
         recording = si.generate_recording(durations=[1.0], num_channels=4, seed=0)
         sorting_paths.scratch_dir.mkdir(parents=True)
         recording.save(format=save_format, folder=sorting_paths.recording_save_path, overwrite=True)
 
-        loaded = si.load(sorting_paths.find_recording())
-        assert loaded.get_num_samples() == recording.get_num_samples()
-        np.testing.assert_array_equal(loaded.get_channel_ids(), recording.get_channel_ids())
-        np.testing.assert_allclose(loaded.get_traces(), recording.get_traces())
+        check_recordings_equal(si.load(sorting_paths.find_recording()), recording)
