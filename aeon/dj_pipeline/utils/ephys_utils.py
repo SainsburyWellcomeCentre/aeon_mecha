@@ -252,7 +252,7 @@ def get_probe_id_and_part_number(
     if metadata_ephys := metadata.get("ephys"):
         probe_block = metadata_ephys["Headstage"][f"Probe{suffix}"]
         probe_configuration = probe_block["ProbeConfiguration"]
-        enable = probe_block["Enable"]
+        enable = probe_block.get("Enable", "true")
 
         # for this metadata format, we can also get the probe_part_number
         implant_metadatas = metadata["subject"]["Implants"]
@@ -265,7 +265,7 @@ def get_probe_id_and_part_number(
         if f"NeuropixelsV2{suffix}" in device_metadata:
             probe_block = device_metadata[f"NeuropixelsV2{suffix}"]
             probe_configuration = probe_block["ProbeConfiguration"]
-            enable = probe_block["Enable"]
+            enable = probe_block.get("Enable", "true")
 
         else:
             headstage_block = device_metadata["NeuropixelsV2e"]
@@ -276,7 +276,7 @@ def get_probe_id_and_part_number(
             )
 
             # for this metadata, the enable is at e.g. root/ProbeA
-            enable = device_metadata[f"Probe{suffix}"]
+            enable = device_metadata.get(f"Probe{suffix}", "true")
 
     if str(enable).lower() == "false":
         return None, ""
