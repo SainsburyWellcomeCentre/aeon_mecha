@@ -165,7 +165,7 @@ def resolve_ephys_file(raw_bin_path: Path) -> Path:
 
 
 def read_amplifier_recording(
-    raw_bin_path: Path,
+    raw_ephys_path: Path,
     fs_hz: float,
     num_channels: int | None = None,
     gain_to_uV: float = 1.0,
@@ -176,13 +176,21 @@ def read_amplifier_recording(
 
     Reads the compressed ``.zarr`` twin if present, else the raw ``.bin``
     (see ``resolve_ephys_file``).
+
+    Args:
+        raw_ephys_path: absolute path to recording file
+        fs_hz: sampling frequency
+        num_channels: number of recording channels. Only used for binary, as is in arrow format metadata.
+        gain_to_uV: Data in physical units = Raw data * gain_to_uV + offset_to_uV
+        offset_to_uV: Data in physical units = Raw data * gain_to_uV + offset_to_uV
+        num_samples: number of samples in file. Only used for arrow files, to help speed up loading.
     """
     import spikeinterface as si
     import spikeinterface.extractors as se
 
     from aeon.dj_pipeline.utils.spike_sorting_utils import read_bonsai_onix_arrow
 
-    resolved = resolve_ephys_file(raw_bin_path)
+    resolved = resolve_ephys_file(raw_ephys_path)
     if resolved.suffix == ".zarr":
         # The compression library writes zarr from a plain read_binary (no gains),
         # so re-attach the gain/offset metadata the .bin branch sets, to keep the
