@@ -98,7 +98,7 @@ class SortingPaths:
         <task_dir>/sorting_analyzer[.zarr]     PostProcessing
 
     Build it with ``spike_sorting.PreProcessing.paths(key)`` for a populated task, or
-    from ``PreProcessing.infer_output_dir(key)`` before PreProcessing has run.
+    from ``SortingTask.infer_output_dir(key)`` before PreProcessing has run.
 
     Attributes:
         task_dir: Absolute path of the task's directory under ``ceph_aeon``, i.e. the sorting root
