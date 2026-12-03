@@ -1083,9 +1083,19 @@ class SyncedSpikes(dj.Imported):
         # that lost its tail instead is extrapolated at its own tick rate, by at most 1 s.
         onix_times, amp_lengths = [], []
         for clock_row in _clock_rows:
-            amp_len = clock_row["ephys_num_samples"]
             clock_file = clock_row["file_path"]
             dir_type = clock_row["directory_type"]
+            amp_len = clock_row["ephys_num_samples"]
+
+            # TODO: when all data have `ephys_num_samples`, delete this if statement
+            if amp_len is None:
+                # All ingested arrow data has `ephys_num_samples`, so just need to do this for binary files
+                ephys_dir = acquisition.Experiment.get_data_directory(key, directory_type=dir_type)
+                amp_len = read_amplifier_recording(
+                    ephys_dir / clock_file.replace("Clock", "AmplifierData"),
+                    NP2_FS_HZ,
+                    384,
+                ).get_num_samples()
 
             ephys_dir = acquisition.Experiment.get_data_directory(key, directory_type=dir_type)
             onix_ts = read_onix_ts(ephys_dir / clock_file)
