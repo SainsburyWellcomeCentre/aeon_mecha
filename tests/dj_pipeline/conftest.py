@@ -593,7 +593,10 @@ def ephys_full_pipeline(dj_config_integration, tmp_path_factory):
         },
     }
 
-    sorting_root = tmp_path_factory.mktemp("sorting_root")
+    # Inside the store, as in production (get_sorting_root_dir): DataJoint refuses
+    # <filepath@dj_store> paths outside the store location.
+    sorting_root = store_dir / "ephys-processed"
+    sorting_root.mkdir()
 
     # Patch get_sorting_root_dir to return our temp directory
     import aeon.dj_pipeline.spike_sorting as ss_module

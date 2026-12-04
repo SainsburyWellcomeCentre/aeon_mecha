@@ -55,6 +55,22 @@ _default_repository_config = {"ceph_aeon": "/ceph/aeon", "ceph_aeon_scratch": "/
 
 os.environ["DJ_SUPPORT_FILEPATH_MANAGEMENT"] = "TRUE"
 
+# Provenance defaults, applied only where datajoint.json / DJ_* env vars leave them unset:
+# - jobs.add_job_metadata: Computed/Imported tables get hidden _job_start_time, _job_duration,
+#   _job_version, filled by populate().
+# - provenance.capture: Manual tables get a hidden _prov JSON column, filled on insert.
+# - jobs.version_method: the code version both record is the short git commit hash of the
+#   process's working directory ("" when that isn't a git checkout).
+# Both columns are added only to tables declared afterwards; existing tables need
+# datajoint.migrate.add_job_metadata_columns / datajoint.deploy.add_prov_column.
+for _section, _name, _value in (
+    (dj.config.jobs, "add_job_metadata", True),
+    (dj.config.jobs, "version_method", "git"),
+    (dj.config.provenance, "capture", True),
+):
+    if _name not in _section.model_fields_set:
+        setattr(_section, _name, _value)
+
 db_prefix = (
     dj.config.database.database_prefix or os.getenv("DJ_DATABASE_PREFIX") or _default_database_prefix
 )
