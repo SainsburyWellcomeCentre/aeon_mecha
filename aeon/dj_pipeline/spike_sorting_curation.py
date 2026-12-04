@@ -177,14 +177,12 @@ class ApplyOfficialCuration(dj.Imported):
         params = (spike_sorting.SortingParamSet & key).fetch1("params")
         save_format = params.get("save_format", "zarr")
         curated_analyzer_dir = paths.curated_analyzer_dir(curation_id, save_format)
-        if save_format == "zarr":
-            logger.info(f"Saving curated analyzer to: {curated_analyzer_dir}")
-            if curated_analyzer_dir.exists():
-                shutil.rmtree(curated_analyzer_dir)
-            curated_analyzer.save_as(format="zarr", folder=curated_analyzer_dir)
-        else:
-            logger.info(f"Saving curated analyzer to: {curated_analyzer_dir}")
-            curated_analyzer.save(folder=curated_analyzer_dir, overwrite=True)
+        logger.info(f"Saving curated analyzer to: {curated_analyzer_dir}")
+        if curated_analyzer_dir.exists():
+            shutil.rmtree(curated_analyzer_dir)
+        curated_analyzer.save_as(
+            format="zarr" if save_format == "zarr" else "binary_folder", folder=curated_analyzer_dir
+        )
 
         # Store the applied analyzer directory path in ManualCuration.File
         analyzer_file_entry = {
