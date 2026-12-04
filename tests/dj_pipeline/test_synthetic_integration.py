@@ -14,7 +14,6 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import datajoint as dj
 import numpy as np
 import probeinterface as pi
 import pytest
@@ -713,7 +712,7 @@ class TestSyncedSpikesIndexingAndExtrapolation:
             si.NumpySorting.from_unit_dict({1: np.array([0])}, sampling_frequency=30e3),
             recording,
             format="binary_folder",
-            folder=spike_sorting.get_sorting_root_dir() / experiment_name / "sorting_analyzer",
+            folder=spike_sorting.PreProcessing.paths(sorting_task_key).analyzer_dir("binary"),
             sparse=False,
         )
 
@@ -903,8 +902,9 @@ def _populate_curated_block(tmp_path_factory, experiment_name, subject_name, sor
     recording = si.generate_recording(
         durations=[0.1], num_channels=1, sampling_frequency=sorting.sampling_frequency, seed=0
     )
-    store_dir = Path(dj.config.stores["dj_store"]["location"])
-    curated_analyzer_dir = store_dir / experiment_name / "curated_analyzer.zarr"
+    curated_analyzer_dir = spike_sorting.PreProcessing.paths(sorting_task_key).curated_analyzer_dir(
+        1, "zarr"
+    )
     analyzer = si.create_sorting_analyzer(
         sorting, recording, format="zarr", folder=curated_analyzer_dir, sparse=False
     )
