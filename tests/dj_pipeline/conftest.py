@@ -593,8 +593,7 @@ def ephys_full_pipeline(dj_config_integration, tmp_path_factory):
         },
     }
 
-    # Inside the store, as in production (get_sorting_root_dir): DataJoint refuses
-    # <filepath@dj_store> paths outside the store location.
+    # Inside the store, as in production: <filepath@> refuses paths outside it.
     sorting_root = store_dir / "ephys-processed"
     sorting_root.mkdir()
 
