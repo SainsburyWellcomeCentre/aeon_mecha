@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import datajoint as dj
+import zarr
 from spikeinterface.core.zarrextractors import super_zarr_open
 
 from aeon.dj_pipeline import get_schema_name, spike_sorting
@@ -610,8 +611,10 @@ def save_manual_curation(key: dict, description: str = "") -> int:
 
     # Now safe to clear the original, live-editable copy
     if is_zarr:
-        zarr_root = super_zarr_open(analyzer_dir, mode="r")
+        zarr_root = super_zarr_open(analyzer_dir, mode="r+")
         del zarr_root["spikeinterface_gui"].attrs["curation_data"]
+        # Re-consolidate to drop the deleted attr for readers
+        zarr.consolidate_metadata(str(analyzer_dir))
         logger.info(f"Cleared curation_data from zarr attrs (saved as {curated_file_name})")
     else:
         curation_data_file.unlink()
