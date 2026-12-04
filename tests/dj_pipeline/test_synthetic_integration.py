@@ -6,7 +6,6 @@ own minimal DB state to exercise a specific behavior.
 
 import csv
 import gc
-import json
 import logging
 import os
 import time
@@ -56,22 +55,6 @@ def _write_harpsync_csv(
                     "harp_time": harp_base + s,
                 }
             )
-
-
-def _write_metadata_yml(epoch_dir: Path, device_name: str, probe_b_filename: str | None = None):
-    """Write a minimal Metadata.yml with one or two probe configurations."""
-    metadata = {
-        "Devices": {
-            device_name + "e": {
-                "DeviceName": device_name,
-                "ConfigurationA": {"ProbeInterfaceFileName": None},  # disabled
-                "ConfigurationB": {"ProbeInterfaceFileName": probe_b_filename}
-                if probe_b_filename
-                else {"ProbeInterfaceFileName": None},
-            },
-        },
-    }
-    (epoch_dir / "Metadata.yml").write_text(json.dumps(metadata))
 
 
 def _register_experiment_only(tmp_path: Path, raw_dir: Path, experiment_name: str):
