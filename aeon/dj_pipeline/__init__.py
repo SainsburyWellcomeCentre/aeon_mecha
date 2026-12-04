@@ -53,8 +53,6 @@ logger = dj.logger
 _default_database_prefix = "aeon_"
 _default_repository_config = {"ceph_aeon": "/ceph/aeon", "ceph_aeon_scratch": "/ceph/scratch"}
 
-os.environ["DJ_SUPPORT_FILEPATH_MANAGEMENT"] = "TRUE"
-
 # Provenance defaults (hidden _job_* and _prov columns), unless set in datajoint.json / DJ_* env vars.
 for _section, _name, _value in (
     (dj.config.jobs, "add_job_metadata", True),
