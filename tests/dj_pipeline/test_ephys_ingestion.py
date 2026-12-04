@@ -317,8 +317,10 @@ class TestPostProcessing:
 
     def test_sorting_analyzer_created(self, ephys_sorting_injected, ctx):
         self._ensure_prerequisites(ctx)
+        from aeon.dj_pipeline.utils.spike_sorting_utils import SortingPaths
+
         for output_dir in ephys_sorting_injected["output_dirs"].values():
-            analyzer_dir = output_dir / "sorting_analyzer.zarr"
+            analyzer_dir = SortingPaths(output_dir).analyzer_dir("zarr")
             assert analyzer_dir.exists(), f"Expected zarr analyzer at {analyzer_dir}"
             assert any(analyzer_dir.iterdir())
 
