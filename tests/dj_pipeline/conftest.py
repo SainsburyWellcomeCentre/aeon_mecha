@@ -1027,6 +1027,8 @@ def ephys_sorting_injected(
 
     import spikeinterface as si
 
+    from aeon.dj_pipeline.utils.spike_sorting_utils import SortingPaths
+
     sorting_dirs = {}
     output_dirs = {}
     for block, block_dir_name in zip(blocks, cfg["golden_blocks"], strict=True):
@@ -1054,14 +1056,14 @@ def ephys_sorting_injected(
             "electrode_group": "shank3",
             "paramset_id": "400",
         }
-        output_dir = spike_sorting.SortingTask.infer_output_dir(task_key, mkdir=True)
+        paths = SortingPaths(spike_sorting.SortingTask.infer_output_dir(task_key, mkdir=True))
 
-        test_sorting_dir = output_dir / "spike_sorting"
+        test_sorting_dir = paths.sorting_dir
         if not test_sorting_dir.exists():
             shutil.copytree(src, test_sorting_dir)
 
         sorting = si.load(test_sorting_dir / "in_container_sorting")
-        sorting.dump_to_pickle(test_sorting_dir / "si_sorting.pkl", relative_to=output_dir)
+        sorting.dump_to_pickle(paths.sorting_pkl, relative_to=paths.task_dir)
 
         if not (spike_sorting.SpikeSorting & task_key):
             spike_sorting.SpikeSorting.insert1(
@@ -1078,7 +1080,7 @@ def ephys_sorting_injected(
                 allow_direct_insert=True,
             )
         sorting_dirs[block["block_start"]] = test_sorting_dir
-        output_dirs[block["block_start"]] = output_dir
+        output_dirs[block["block_start"]] = paths.task_dir
 
     return {
         "blocks": blocks,
