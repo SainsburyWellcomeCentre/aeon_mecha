@@ -150,8 +150,8 @@ class ApplyOfficialCuration(dj.Imported):
         # (see _load_block_unit_spike_trains in spike_sorting.py), not deleted here.
 
         # Load original sorting analyzer
-        analyzer_output_dir = _get_analyzer_dir_from_key(key)
-        output_dir = analyzer_output_dir.parent
+        paths = spike_sorting.PreProcessing.paths(key)
+        analyzer_output_dir = paths.find_analyzer()
         sorting_analyzer = si.load_sorting_analyzer(folder=analyzer_output_dir)
 
         # Track original unit IDs for comparison
@@ -174,15 +174,10 @@ class ApplyOfficialCuration(dj.Imported):
 
         # Save curated analyzer to dedicated folder
         # Keep raw analyzer in sorting_analyzer, curated in sorting_analyzer_curated_id{curation_id}
-        curated_analyzer_dir = output_dir / f"sorting_analyzer_curated_id{curation_id}"
         params = (spike_sorting.SortingParamSet & key).fetch1("params")
         save_format = params.get("save_format", "zarr")
+        curated_analyzer_dir = paths.curated_analyzer_dir(curation_id, save_format)
         if save_format == "zarr":
-            # save_as(format="zarr") appends .zarr internally (clean_zarr_folder_name) -
-            # resolve it here too so the exists-check/insert below match what's really on disk.
-            from spikeinterface.core.core_tools import clean_zarr_folder_name
-
-            curated_analyzer_dir = clean_zarr_folder_name(curated_analyzer_dir)
             logger.info(f"Saving curated analyzer to: {curated_analyzer_dir}")
             if curated_analyzer_dir.exists():
                 shutil.rmtree(curated_analyzer_dir)
@@ -262,7 +257,7 @@ class ApplyOfficialCuration(dj.Imported):
             f"  New units: {new_unit_count}\n"
             f"  Removed units: {removed_unit_count}\n"
             f"  Curated analyzer saved to: {curated_analyzer_dir}\n"
-            f"  Raw analyzer remains in: {output_dir / 'sorting_analyzer'}"
+            f"  Raw analyzer remains in: {analyzer_output_dir}"
         )
 
         logger.info(
