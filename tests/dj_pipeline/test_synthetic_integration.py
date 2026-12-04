@@ -868,9 +868,9 @@ class TestSpikeSortingLupin:
             # n_jobs=1: SI 0.104's threaded template matching can deadlock in lupin.
             "SI_SORTING_PARAMS": {"job_kwargs": {"n_jobs": 1, "chunk_duration": "1s"}},
         }
-        sorting_dir, _, _ = spike_sorting.SpikeSorting().make_compute({}, paths, params, "lupin")
+        spike_sorting.SpikeSorting().make_compute({}, paths, params, "lupin")
 
-        sorting = si.load(sorting_dir / "si_sorting.pkl", base_folder=paths.task_dir)
+        sorting = si.load(paths.sorting_pkl, base_folder=paths.task_dir)
         assert len(sorting.unit_ids) > 0
 
 
