@@ -6,10 +6,16 @@ Test commands:
     pytest tests/dj_pipeline/         # All tests
 """
 
+import importlib
+import json
 import logging
 import os
+import shutil
+import sys
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -298,9 +304,6 @@ def streams_schema(dj_config_integration):
     are written to the auto-generated streams.py module.
     Session-scoped — shared by load_metadata integration tests and golden dataset tests.
     """
-    import importlib
-    import sys
-
     from aeon.dj_pipeline.utils import streams_maker
 
     f = streams_maker._STREAMS_MODULE_FILE
@@ -640,8 +643,6 @@ def ctx(ephys_full_pipeline, ephys_golden_dataset_config):
     where ``ctx.ephys``, ``ctx.spike_sorting``, ``ctx.cfg`` are the
     commonly-used attributes.
     """
-    from types import SimpleNamespace
-
     return SimpleNamespace(
         ephys=ephys_full_pipeline["ephys"],
         spike_sorting=ephys_full_pipeline["spike_sorting"],
@@ -733,8 +734,6 @@ def ephys_test_epochs(
 
     Returns the EphysEpoch rows for the experiment.
     """
-    import json
-
     ephys = ephys_full_pipeline["ephys"]
     cfg = ephys_golden_dataset_config
     exp_name = cfg["experiment_name"]
@@ -849,8 +848,6 @@ def ephys_block_info_populated(ephys_chunks_ingested, ephys_test_blocks, ctx):
 
 def _shank_electrodes(probe_json, shank_id):
     """Active contact ids on one shank, read from the epoch's ProbeInterface JSON."""
-    import json
-
     probe = json.loads(Path(probe_json).read_text())["probes"][0]
     return sorted(
         int(cid)
@@ -1001,9 +998,6 @@ def ephys_sorting_injected(
     inserts SpikeSorting + SpikeSorting.File entries. Downstream tables
     (PostProcessing, SortedSpikes, SyncedSpikes) can then populate normally.
     """
-    import shutil
-    from datetime import UTC, datetime
-
     spike_sorting = ephys_full_pipeline["spike_sorting"]
     ephys = ephys_full_pipeline["ephys"]
     cfg = ephys_golden_dataset_config
@@ -1026,6 +1020,8 @@ def ephys_sorting_injected(
     )
 
     import spikeinterface as si
+
+    from aeon.dj_pipeline.utils.spike_sorting_utils import SortingPaths
 
     sorting_dirs = {}
     output_dirs = {}
@@ -1054,14 +1050,14 @@ def ephys_sorting_injected(
             "electrode_group": "shank3",
             "paramset_id": "400",
         }
-        output_dir = spike_sorting.PreProcessing.infer_output_dir(task_key, mkdir=True)
+        paths = SortingPaths(spike_sorting.SortingTask.infer_output_dir(task_key, mkdir=True))
 
-        test_sorting_dir = output_dir / "spike_sorting"
+        test_sorting_dir = paths.sorting_dir
         if not test_sorting_dir.exists():
             shutil.copytree(src, test_sorting_dir)
 
         sorting = si.load(test_sorting_dir / "in_container_sorting")
-        sorting.dump_to_pickle(test_sorting_dir / "si_sorting.pkl", relative_to=output_dir)
+        sorting.dump_to_pickle(paths.sorting_pkl, relative_to=paths.task_dir)
 
         if not (spike_sorting.SpikeSorting & task_key):
             spike_sorting.SpikeSorting.insert1(
@@ -1078,7 +1074,7 @@ def ephys_sorting_injected(
                 allow_direct_insert=True,
             )
         sorting_dirs[block["block_start"]] = test_sorting_dir
-        output_dirs[block["block_start"]] = output_dir
+        output_dirs[block["block_start"]] = paths.task_dir
 
     return {
         "blocks": blocks,
@@ -1097,8 +1093,6 @@ def ephys_curation_applied(ephys_sorting_injected, ephys_full_pipeline):
     SortedSpikes stays at curation_id = -1 with Kilosort's KSLabel. The real curation
     chain is out of scope.
     """
-    from datetime import UTC, datetime
-
     spike_sorting = ephys_full_pipeline["spike_sorting"]
     curation = ephys_full_pipeline["spike_sorting_curation"]
     exp_restriction = {"experiment_name": ephys_sorting_injected["blocks"][0]["experiment_name"]}
