@@ -1,9 +1,4 @@
-"""Pure helpers for the spike sorting pipeline's zarr/binary intermediate handling.
-
-These functions have no database or table dependencies, so they live here (rather
-than in spike_sorting.py) to keep them importable and unit-testable without
-activating the spike_sorting schema.
-"""
+"""Helpers for the spike sorting pipeline: the task file layout and its intermediates."""
 
 import importlib.util
 import os
