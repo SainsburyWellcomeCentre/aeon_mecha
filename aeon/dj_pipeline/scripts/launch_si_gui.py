@@ -98,32 +98,6 @@ def _print_launch_time() -> None:
     QtMainWindow.show = patched_show
 
 
-def _analyzer_saved_confirmation() -> None:
-    """Print a one-line confirmation when "Save in analyzer" succeeds.
-
-    The underlying method gives no feedback at all on success :). On failure, print a
-    clear explanation for the common case (the /Volumes/aeon network mount dropping
-    mid-session, which raises some OSError subclass) instead of a bare traceback.
-    """
-    from spikeinterface_gui.controller import Controller
-
-    original_save = Controller.save_curation_in_analyzer
-
-    def patched_save(self):
-        try:
-            original_save(self)
-        except OSError as e:
-            print(
-                f"Save in analyzer FAILED - could not write to {self.analyzer.folder}\n"
-                f"Check connection to /Volumes/aeon server, then retry 'Save in analyzer'.\n"
-                f"Error: {type(e).__name__}: {e}"
-            )
-            return
-        print(f"Curation saved in analyzer: {self.analyzer.folder}")
-
-    Controller.save_curation_in_analyzer = patched_save
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -229,7 +203,6 @@ if __name__ == "__main__":
 
     _set_window_title(key)
     _print_launch_time()
-    _analyzer_saved_confirmation()
 
     # Launch SpikeInterface GUI for manual curation
     try:
@@ -245,7 +218,7 @@ if __name__ == "__main__":
         raise
 
     # IMPORTANT: While using the SpikeInterface GUI for manual curation,
-    # remember to periodically click the "Save in analyzer" button to save your work.
+    # remember to periodically click the "Save curation" button to save your work.
     # This ensures your curation changes are preserved in the sorting_analyzer directory.
     #
     # NOTE: If multiple users are curating the same session simultaneously, be aware that

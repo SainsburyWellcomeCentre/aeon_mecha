@@ -207,7 +207,7 @@ If you want to review units interactively instead of auto-approving:
    - Label units as "good", "mua" (multi-unit activity), or "noise"
    - Merge units that are the same neuron split across two IDs
    - Remove units that are clearly noise artifacts
-   - Click "Save in analyzer" periodically to save progress
+   - Click "Save curation" periodically to save progress
 
 3. SAVE CURATION TO THE DATABASE
    Open aeon/dj_pipeline/scripts/save_curation.py, fill in the same
