@@ -158,6 +158,10 @@ class TestSortingPaths:
         assert sorting_paths.sorting_pkl == task_dir / "spike_sorting" / "si_sorting.pkl"
         assert sorting_paths.analyzer_dir("zarr") == task_dir / "sorting_analyzer.zarr"
         assert sorting_paths.analyzer_dir("binary") == task_dir / "sorting_analyzer"
+        assert sorting_paths.curated_analyzer_dir(2, "zarr") == (
+            task_dir / "sorting_analyzer_curated_id2.zarr"
+        )
+        assert sorting_paths.curated_analyzer_dir(2, "binary") == task_dir / "sorting_analyzer_curated_id2"
 
     @pytest.mark.parametrize(
         ("config", "expected"),

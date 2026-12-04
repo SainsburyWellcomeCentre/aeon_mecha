@@ -96,6 +96,8 @@ class SortingPaths:
                                                deleted after PostProcessing
         <task_dir>/spike_sorting/              SpikeSorting, incl. si_sorting.pkl
         <task_dir>/sorting_analyzer[.zarr]     PostProcessing
+        <task_dir>/sorting_analyzer_curated_id<N>[.zarr]
+                                               ManualCuration (official curation N)
 
     Build it with ``spike_sorting.PreProcessing.paths(key)`` for a populated task, or
     from ``SortingTask.infer_output_dir(key)`` before PreProcessing has run.
@@ -152,6 +154,11 @@ class SortingPaths:
     def analyzer_dir(self, save_format: str) -> Path:
         """Folder for a new sorting analyzer saved in ``save_format`` ("zarr" or "binary")."""
         return self.task_dir / ("sorting_analyzer.zarr" if save_format == "zarr" else "sorting_analyzer")
+
+    def curated_analyzer_dir(self, curation_id: int, save_format: str) -> Path:
+        """Folder for the analyzer of curation ``curation_id`` saved in ``save_format``."""
+        name = f"sorting_analyzer_curated_id{curation_id}"
+        return self.task_dir / (f"{name}.zarr" if save_format == "zarr" else name)
 
     def find_analyzer(self) -> Path:
         """Return the existing sorting analyzer folder, preferring binary over zarr.
