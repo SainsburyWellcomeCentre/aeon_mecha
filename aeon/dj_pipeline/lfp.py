@@ -14,7 +14,6 @@ from aeon.dj_pipeline.utils.ephys_utils import (
     resolve_epoch_probe_json,
 )
 from aeon.dj_pipeline.utils.paths import get_sorting_root_dir
-from aeon.dj_pipeline.utils.spike_sorting_utils import fork_safe_job_kwargs
 
 schema = dj.Schema(get_schema_name("lfp"))
 
@@ -25,12 +24,25 @@ NP2_OFFSET_TO_UV = -2048 * NP2_GAIN_TO_UV
 
 @schema
 class LfpParamSet(dj.Lookup):
+    """Defines a paramset for creating an LFP recording.
+
+    Most importantly, the `params` contain a SpikeInterface preprocessing pipeline, and the
+    rate of channel subsampling. The params should look something like:
+
+        params = {
+            'si_pipeline': {
+
+            },
+            'channel_downsample_rate': 2,
+        }
+    """
+
     definition = """ # Parameter set for lfp
     paramset_index: int16
     ---
     paramset_label: varchar(16)
     paramset_description='': varchar(1000)
-    params: <blob>  # dictionary representing a SpikeInterface PreProcessing pipeline
+    params: <blob>
     """
 
 
@@ -64,18 +76,32 @@ class LfpRecordingBlock(dj.Computed):
 
     def make_fetch(self, key):
         """Fetch the block's ephys files, channels, probe and LFP pipeline."""
-        pipeline = (LfpParamSet & key).fetch1("params")
+        lfp_params = (LfpParamSet & key).fetch1("params")
+        pipeline = lfp_params["si_pipeline"]
+        channel_downsample_rate = lfp_params["channel_downsample_rate"]
 
+        # TODO: refactor so that PreProcessing and LfpRecordingBlock can share fetch code
         ephys_files, dir_types = (
             ephys.EphysChunk.File
             & (ephys.EphysBlockInfo.Chunk & key)
-            & "file_name LIKE '%AmplifierData%.bin'"
+            & ["file_name LIKE '%AmplifierData%.bin'", "file_name LIKE '%Probe%.arrow'"]
         ).to_arrays("file_path", "directory_type", order_by="chunk_start")
 
-        # Raw-data channel indices of the ElectrodeGroup, in electrode order
-        channel_idx = (
-            ephys.EphysBlockInfo.Channel * spike_sorting.ElectrodeGroup.Electrode & key
-        ).to_arrays("channel_idx", order_by="electrode")
+        electrodes_query = (
+            ephys.EphysBlockInfo.Channel
+            * ephys.ElectrodeConfig.Electrode
+            * spike_sorting.ElectrodeGroup.Electrode
+            * ephys.ProbeType.Electrode
+            & key
+        )
+        # Order explicitly: without it the row order is whatever join plan the server
+        # picks, which can flip mid-run (e.g. after an upstream write shifts the table
+        # statistics) and fail the `make_fetch` referential-integrity re-check.
+        electrodes_df = electrodes_query.to_pandas(order_by="electrode").reset_index()
+        electrodes_df.drop(columns=list(key), inplace=True, errors="ignore")
+        channel_idx = electrodes_df.channel_idx
+
+        num_channels = len(channel_idx)
 
         raw_ephys_dir = acquisition.Experiment.get_data_directory(key, directory_type="raw-ephys")
         epoch_insertion = (ephys.EphysEpochConfig.Insertion & key).to_dicts()[0]
@@ -84,7 +110,6 @@ class LfpRecordingBlock(dj.Computed):
             raw_ephys_dir, raw_ephys_dir / epoch_dir, epoch_insertion["config_file_name"]
         )
         probe_part_number = (ephys.Probe & (ephys.ProbeInsertion & key)).fetch1("probe_part_number")
-        num_channels = len(ephys.ElectrodeConfig.Electrode & key)
 
         return (
             ephys_files,
@@ -94,6 +119,7 @@ class LfpRecordingBlock(dj.Computed):
             probe_filepath,
             probe_part_number,
             pipeline,
+            channel_downsample_rate,
         )
 
     def make_compute(
@@ -106,6 +132,7 @@ class LfpRecordingBlock(dj.Computed):
         probe_filepath,
         probe_part_number,
         pipeline,
+        channel_downsample_rate,
     ):
         """Load the block's raw recording, apply the LFP pipeline and save it as a binary folder."""
         import spikeinterface as si
@@ -115,7 +142,7 @@ class LfpRecordingBlock(dj.Computed):
         output_dir = self.infer_output_dir(key)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        # load ephys data
+        # TODO: refactor so that PreProcessing and LfpRecordingBlock can share ephys load code
         recording = si.concatenate_recordings(
             [
                 read_amplifier_recording(
@@ -131,16 +158,14 @@ class LfpRecordingBlock(dj.Computed):
         probe = read_full_neuropixels_probe(probe_filepath, probe_part_number)
         recording.set_probe(probe=probe)
         recording.set_property("inter_sample_shift", get_neuropixels_sample_shifts_from_probe(probe))
-        recording = recording.select_channels(recording.channel_ids[channel_idx])
 
-        # apply preprocessing pipeline
+        subsampled_channel_idx = channel_idx[::channel_downsample_rate]
+        recording = recording.select_channels(recording.channel_ids[subsampled_channel_idx])
+
         recording = spre.unsigned_to_signed(recording)
         recording = spre.apply_preprocessing_pipeline(recording, pipeline)
 
-        # save binary file
-        recording.save(
-            format="binary", folder=output_dir / "recording", overwrite=True, **fork_safe_job_kwargs("30s")
-        )
+        recording.save(format="binary", folder=output_dir / "recording", overwrite=True)
 
         return output_dir, execution_time
 
@@ -168,8 +193,10 @@ class LfpRecording(dj.Computed):
 
     def make(self, key):
         """Make a lfprecording."""
+        # ephys_block_set = ephys.EphysBlockSet & key
         # get all blocks from blockset
         # get all `LfpRecordingBlock`s with this LfpParamSet
+        # Check that none of the blocks have an overlap
         # Concatenate them all together using spikeinterface
         # save the spikeinterface json/pickle file at file_path
         # insert into database
