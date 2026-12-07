@@ -534,7 +534,7 @@ class EphysChunk(dj.Manual):
 
         # {(epoch_start, probe_label): ProbeInsertion key}
         insertion_lookup: dict[tuple[datetime, str], dict] = {}
-        config_num_channels: dict[str, int] = {}
+        config_num_channels: dict[tuple[datetime, str], int] = {}
         for entry in (EphysEpochConfig.Insertion & exp_key).to_dicts():
             probe_label = entry["probe_label"]
             insertion_lookup[(entry["epoch_start"], probe_label)] = {
@@ -542,11 +542,9 @@ class EphysChunk(dj.Manual):
                 "subject": entry["subject"],
                 "insertion_number": entry["insertion_number"],
             }
-            if probe_label not in config_num_channels:
-                # config_num_channels only used for binary files. Arrow files store num_channels in metadata
-                config_num_channels[probe_label] = len(
-                    ElectrodeConfig.Electrode & {"electrode_config_name": entry["electrode_config_name"]}
-                )
+            config_num_channels[(entry["epoch_start"], probe_label)] = len(
+                ElectrodeConfig.Electrode & {"electrode_config_name": entry["electrode_config_name"]}
+            )
 
         if not insertion_lookup:
             logger.warning(
@@ -672,7 +670,7 @@ class EphysChunk(dj.Manual):
             if ephys_file.suffix == ".arrow":
                 num_samples = len(onix_ts)
             else:
-                num_channels = config_num_channels[probe_label]
+                num_channels = config_num_channels[(epoch_start, probe_label)]
                 num_samples = read_amplifier_recording(
                     ephys_file, fs_hz=NP2_FS_HZ, num_channels=num_channels
                 ).get_num_samples()
