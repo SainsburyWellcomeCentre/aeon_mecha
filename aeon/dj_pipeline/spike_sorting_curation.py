@@ -266,26 +266,6 @@ class ApplyOfficialCuration(dj.Imported):
         )
 
 
-# Helper functions for curation workflows
-
-
-def _get_analyzer_dir_from_key(key: dict) -> Path:
-    """Construct the path to the sorting_analyzer directory from a key using database paths.
-
-    Args:
-        key: Dictionary key identifying the sorting task. Must contain:
-            - experiment_name
-            - block_start (datetime or string)
-            - block_end (datetime or string)
-            - electrode_group
-            - paramset_id
-
-    Returns:
-        Path to the sorting_analyzer directory.
-    """
-    return spike_sorting.PreProcessing.paths(key).find_analyzer()
-
-
 def launch_spikeinterface_gui(
     key: dict,
     parent_curation_id: int | None = None,
@@ -323,7 +303,7 @@ def launch_spikeinterface_gui(
     """
     import spikeinterface as si
 
-    analyzer_dir = _get_analyzer_dir_from_key(key)
+    analyzer_dir = spike_sorting.PreProcessing.paths(key).find_analyzer()
 
     # Handle parent curation if specified
     gui_dir = analyzer_dir / "spikeinterface_gui"
@@ -524,7 +504,7 @@ def save_manual_curation(key: dict, description: str = "") -> int:
     Returns:
         The curation_id assigned to the saved curation.
     """
-    analyzer_dir = _get_analyzer_dir_from_key(key)
+    analyzer_dir = spike_sorting.PreProcessing.paths(key).find_analyzer()
     gui_dir = analyzer_dir / "spikeinterface_gui"
     curation_data_file = gui_dir / "curation_data.json"
     is_zarr = analyzer_dir.name.endswith(".zarr")
