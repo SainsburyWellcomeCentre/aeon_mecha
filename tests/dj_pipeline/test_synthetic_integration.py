@@ -220,6 +220,26 @@ def _insert_synthetic_sorting_task(
     return sorting_task_key
 
 
+def _setup_synthetic_sorting_task(tmp_path, experiment_name, subject_name, **task_kwargs) -> dict:
+    """Register a synthetic subject and probe, then insert a one-minute block's sorting task.
+
+    ``task_kwargs`` are passed to ``_insert_synthetic_sorting_task``. Returns the sorting task key.
+    """
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    epoch_start = register_synthetic_subject_and_probe(
+        tmp_path, raw_dir, experiment_name, subject_name, epoch_dir_name="2024-06-13T10-24-07"
+    )
+    block_key = {
+        "experiment_name": experiment_name,
+        "subject": subject_name,
+        "insertion_number": 1,
+        "block_start": epoch_start,
+        "block_end": epoch_start + timedelta(minutes=1),
+    }
+    return _insert_synthetic_sorting_task(block_key, **task_kwargs)
+
+
 class TestEpochEndLookback:
     """Epoch.ingest_epochs backfills EpochEnd for each epoch once its successor is found.
 
@@ -935,21 +955,11 @@ class TestSortedSpikesCuratedAnalyzer:
 
         case = request.param
         experiment_name = f"test_curated_{case['name']}"
-        subject = f"test-mouse-curated-{case['name']}"
-        tmp_path = tmp_path_factory.mktemp(experiment_name)
-        raw_dir = tmp_path / "raw"
-        raw_dir.mkdir()
-        epoch_start = register_synthetic_subject_and_probe(
-            tmp_path, raw_dir, experiment_name, subject, epoch_dir_name="2024-06-13T10-24-07"
+        sorting_task_key = _setup_synthetic_sorting_task(
+            tmp_path_factory.mktemp(experiment_name),
+            experiment_name,
+            f"test-mouse-curated-{case['name']}",
         )
-        block_key = {
-            "experiment_name": experiment_name,
-            "subject": subject,
-            "insertion_number": 1,
-            "block_start": epoch_start,
-            "block_end": epoch_start + timedelta(minutes=1),
-        }
-        sorting_task_key = _insert_synthetic_sorting_task(block_key)
 
         # Curated analyzer with one channel (contact "0" = electrode 0)
         sorting = si.NumpySorting.from_unit_dict(
@@ -1034,26 +1044,12 @@ class TestApplyOfficialCuration:
 
         save_format = request.param
         experiment_name = f"test_apply_curation_{save_format}"
-        subject = f"test-mouse-apply-{save_format}"
-        tmp_path = tmp_path_factory.mktemp(experiment_name)
-        raw_dir = tmp_path / "raw"
-        raw_dir.mkdir()
-        epoch_start = register_synthetic_subject_and_probe(
-            tmp_path,
-            raw_dir,
+        task_key = _setup_synthetic_sorting_task(
+            tmp_path_factory.mktemp(experiment_name),
             experiment_name,
-            subject,
-            epoch_dir_name="2024-06-13T10-24-07",
-        )
-        block_key = {
-            "experiment_name": experiment_name,
-            "subject": subject,
-            "insertion_number": 1,
-            "block_start": epoch_start,
-            "block_end": epoch_start + timedelta(minutes=1),
-        }
-        task_key = _insert_synthetic_sorting_task(
-            block_key, paramset_id=f"test-{save_format}", params={"save_format": save_format}
+            f"test-mouse-apply-{save_format}",
+            paramset_id=f"test-{save_format}",
+            params={"save_format": save_format},
         )
 
         # Minimal PostProcessing: write the raw analyzer in paramset's save_format
