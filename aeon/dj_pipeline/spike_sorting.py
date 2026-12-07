@@ -1087,18 +1087,18 @@ class SyncedSpikes(dj.Imported):
             dir_type = clock_row["directory_type"]
             amp_len = clock_row["ephys_num_samples"]
 
+            ephys_dir = acquisition.Experiment.get_data_directory(key, directory_type=dir_type)
+
             # TODO: when all data have `ephys_num_samples`, delete this if statement
             if amp_len is None:
                 # All ingested arrow data has `ephys_num_samples`, so just need to do this for binary files
                 num_channels = len(ephys.ElectrodeConfig.Electrode & key)
-                ephys_dir = acquisition.Experiment.get_data_directory(key, directory_type=dir_type)
                 amp_len = read_amplifier_recording(
                     ephys_dir / clock_file.replace("Clock", "AmplifierData"),
                     NP2_FS_HZ,
                     num_channels,
                 ).get_num_samples()
 
-            ephys_dir = acquisition.Experiment.get_data_directory(key, directory_type=dir_type)
             onix_ts = read_onix_ts(ephys_dir / clock_file)
             onix_times.append(
                 extend_clock(onix_ts, amp_len, max_extrapolation=int(NP2_FS_HZ), name=clock_file)

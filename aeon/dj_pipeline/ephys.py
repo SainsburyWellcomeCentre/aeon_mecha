@@ -543,6 +543,7 @@ class EphysChunk(dj.Manual):
                 "insertion_number": entry["insertion_number"],
             }
             if probe_label not in config_num_channels:
+                # config_num_channels only used for binary files. Arrow files store num_channels in metadata
                 config_num_channels[probe_label] = len(
                     ElectrodeConfig.Electrode & {"electrode_config_name": entry["electrode_config_name"]}
                 )
