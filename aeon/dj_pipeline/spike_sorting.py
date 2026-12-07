@@ -384,8 +384,8 @@ class PreProcessing(dj.Computed):
             # ``find_recording`` raises ValueError if multiple recordings are found
             existing_rec_path = paths.find_recording()
         except FileNotFoundError:
-            existing_rec_path = None
-        if existing_rec_path is not None:
+            pass
+        else:
             try:
                 saved_num_samples = si.load(existing_rec_path).get_num_samples()
             except Exception as e:
