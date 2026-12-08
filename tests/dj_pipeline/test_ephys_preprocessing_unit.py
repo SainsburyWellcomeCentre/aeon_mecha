@@ -58,7 +58,7 @@ def test_staged_pipeline_applies_before_and_after_selection():
     [
         (
             {"before_channel_selection": {"common_reference": {"operator": "median"}}},
-            {},
+            {"common_reference": {"operator": "median"}},
             {},
         ),
         (
