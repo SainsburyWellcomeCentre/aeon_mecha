@@ -349,11 +349,14 @@ class PreProcessing(dj.Computed):
         sample_shifts = get_neuropixels_sample_shifts_from_probe(probe)
         si_recording.set_property("inter_sample_shift", sample_shifts)
 
+        electrode_group_ids = si_recording.channel_ids[electrodes_df.channel_idx]
+
         si_recording = si.preprocessing.unsigned_to_signed(si_recording)
         si_recording = si.preprocessing.apply_preprocessing_pipeline(si_recording, pipeline_before)
 
-        # select just the channels in the ElectrodeGroup
-        si_recording = si_recording.select_channels(si_recording.channel_ids[electrodes_df.channel_idx])
+        # In case a preprocessing step removes some channels, we check which ones are still here:
+        kept_channel_ids = [c for c in electrode_group_ids if c in si_recording.channel_ids]
+        si_recording = si_recording.select_channels(kept_channel_ids)
 
         # Run preprocessing and save results to output folder
         si_recording = si.preprocessing.apply_preprocessing_pipeline(si_recording, pipeline_after)

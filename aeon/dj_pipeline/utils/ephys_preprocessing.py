@@ -100,6 +100,7 @@ def resolve_preprocessing_pipeline(
                 f"Registered: {sorted(_PREPROCESSING_PIPELINES)}"
             )
         si_pipeline = _PREPROCESSING_PIPELINES[si_pipeline]
+
     if isinstance(si_pipeline, dict):
         if si_pipeline.keys() <= {"before_splitting", "after_splitting"}:
             pipeline_before = si_pipeline.get("before_splitting", {})
