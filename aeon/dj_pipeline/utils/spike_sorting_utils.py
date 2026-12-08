@@ -313,30 +313,34 @@ def create_uncorrupted_arrow_file(corrupted_filepath: Path, fixed_filepath: Path
 
     When the acquisition system fails suddenly, the arrow files generated do not produce a footer and cannot
     be read using standard tools. This PR reads a corrupted arrow file batch by batch while they are valid.
-    Then it recovers this partial data and saves it in a new, uncorrupted arrow file
+    Then it recovers this partial data and saves it in a new, uncorrupted arrow file.
     """
     import pyarrow as pa
 
     recovered_batches = []
 
     with pa.OSFile(str(corrupted_filepath), "rb") as f:
-        # Arrow Files begin with a 6-byte magic word + 2 bytes padding, which we skip
+        # Arrow Files begin with a 6-byte magic word + 2 bytes of padding, which we skip
+        # by seeking forwards by 8 bytes
         f.seek(8)
 
-        # Read the arrow file batch by batch, rather than all at once
+        # We open the arrow file as a Stream, allow us to look through is batch by batch
         reader = pa.ipc.RecordBatchStreamReader(f)
 
-        # Get it's header/metadata
+        # First, we get it's header/metadata
         schema = reader.schema
 
+        # Arrow files are saved in batches; each batch contains e.g. one second of data
+        # Now read each batch until we find one that we cannot read.
         while True:
             try:
                 batch = reader.read_next_batch()
                 recovered_batches.append(batch)
             except (OSError, StopIteration):
-                # This is the corrupted chunk where the system crashed
+                # This is the corrupted chunk where the system crashed: stop trying to read batches now.
                 break
 
+    # Now save any good batches as a new, clean, arrow file
     if recovered_batches:
         fixed_filepath.parent.mkdir(parents=True, exist_ok=True)
         with pa.OSFile(str(fixed_filepath), "wb") as sink:
