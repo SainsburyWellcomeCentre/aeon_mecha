@@ -99,9 +99,8 @@ def resolve_preprocessing_pipeline(
                 f"Unknown preprocessing pipeline '{si_pipeline}'. "
                 f"Registered: {sorted(_PREPROCESSING_PIPELINES)}"
             )
-        pipeline_before = _PREPROCESSING_PIPELINES[si_pipeline].get("before_splitting", {})
-        pipeline_after = _PREPROCESSING_PIPELINES[si_pipeline].get("after_splitting", {})
-    elif isinstance(si_pipeline, dict):
+        si_pipeline = _PREPROCESSING_PIPELINES[si_pipeline]
+    if isinstance(si_pipeline, dict):
         if si_pipeline.keys() <= {"before_splitting", "after_splitting"}:
             pipeline_before = si_pipeline.get("before_splitting", {})
             pipeline_after = si_pipeline.get("after_splitting", {})
