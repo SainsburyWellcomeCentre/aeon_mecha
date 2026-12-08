@@ -30,13 +30,13 @@ def test_default_pipeline_matches_original_recipe():
     )
 
 
-def test_staged_pipeline_applies_before_and_after_splitting():
-    """before_splitting runs on the full recording, after_splitting on the group's channels."""
+def test_staged_pipeline_applies_before_and_after_selection():
+    """before_channel_selection runs on full recording, after_channel_selection on group's channels."""
     pipeline_before, pipeline_after = resolve_preprocessing_pipeline(
         {
             "si_pipeline": {
-                "before_splitting": {"common_reference": {"operator": "median"}},
-                "after_splitting": {"bandpass_filter": {"freq_min": 300, "freq_max": 6000}},
+                "before_channel_selection": {"common_reference": {"operator": "median"}},
+                "after_channel_selection": {"bandpass_filter": {"freq_min": 300, "freq_max": 6000}},
             }
         }
     )
@@ -57,12 +57,12 @@ def test_staged_pipeline_applies_before_and_after_splitting():
     ("si_pipeline", "expected_before", "expected_after"),
     [
         (
-            {"before_splitting": {"common_reference": {"operator": "median"}}},
-            {"common_reference": {"operator": "median"}},
+            {"before_channel_selection": {"common_reference": {"operator": "median"}}},
+            {"after_channel_selection": {"operator": "median"}},
             {},
         ),
         (
-            {"after_splitting": {"bandpass_filter": {"freq_min": 300, "freq_max": 6000}}},
+            {"after_channel_selection": {"bandpass_filter": {"freq_min": 300, "freq_max": 6000}}},
             {},
             {"bandpass_filter": {"freq_min": 300, "freq_max": 6000}},
         ),
@@ -86,7 +86,7 @@ def test_partial_and_legacy_pipelines(si_pipeline, expected_before, expected_aft
         ({"si_pipline": "aeon_default"}, ValueError, "si_pipline"),
         ({"si_pipeline": "aeon_defualt"}, ValueError, "aeon_defualt"),
         ({"si_pipeline": ["bandpass_filter"]}, TypeError, "registered name or a pipeline dict"),
-        ({"si_pipeline": {"before_splitting": {"not_a_step": {}}}}, TypeError, "not_a_step"),
+        ({"si_pipeline": {"before_channel_selection": {"not_a_step": {}}}}, TypeError, "not_a_step"),
     ],
 )
 def test_invalid_preprocessing_params_raise(preprocessing_params, error, match):
