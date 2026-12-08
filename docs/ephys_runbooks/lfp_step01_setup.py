@@ -1,23 +1,21 @@
-"""LFP 01 -- Set up an LFP parameter set and an EphysBlockSet.
+"""LFP runbook -- Set up an LFP parameter set and an EphysBlockSet.
 
-Before any LFP can be computed, two things must exist in the database:
+Before LFP can be computed, two things must exist in the database:
 
     LfpParamSet    -- the SpikeInterface preprocessing pipeline that turns the
-                      raw (AP-band) recording into an LFP recording. Insert
-                      once globally; reuse it for every experiment.
+                      raw recording into an LFP recording.
     EphysBlockSet  -- a named set of EphysBlocks for one ProbeInsertion. The
                       LFP is computed per block (LfpRecordingBlock) and the
-                      blocks in a set are then concatenated into one
+                      blocks in a set are then concatenated into one LFP
                       recording (LfpRecording).
 
 This script:
     1. Inserts an LfpParamSet.
     2. Cuts all the recorded time for each ProbeInsertion into consecutive,
-       non-overlapping 5-hour EphysBlocks (the last block is shorter: it
-       ends at the end of the recording).
+       non-overlapping EphysBlocks.
     3. Groups those blocks into one EphysBlockSet per ProbeInsertion.
 
-Run from the repo root on an HPC compute node (Ceph must be visible):
+Run from the repo root:
 
     uv run python docs/ephys_runbooks/lfp_step01_setup.py
 """
@@ -39,7 +37,7 @@ from aeon.dj_pipeline.lfp import LfpParamSet
 experiment_name = "abcGolden01-aeon3"
 subject = "IAA-1147881"
 
-# Probe insertion to make a block set for, or None for every insertion.
+# Probe insertion to make a block set for. Use `None`` for every insertion.
 insertion_number = 1
 
 block_duration_hrs = 5
@@ -49,8 +47,7 @@ block_duration = timedelta(hours=block_duration_hrs)
 label = "lfp_default"
 description = "0.5-600 Hz bandpass, resample to 1.25 kHz"
 
-# A SpikeInterface pipeline dict: ordered step names, each mapped to that
-# step's keyword arguments. See
+# A SpikeInterface pipeline dict: ordered step names
 # https://spikeinterface.readthedocs.io/en/stable/how_to/build_pipeline_with_dicts.html
 pipeline = {
     "phase_shift": {},
@@ -58,8 +55,12 @@ pipeline = {
     "resample": {"resample_rate": 1250},
 }
 
-# Reuse the paramset if this exact pipeline is already in the table; otherwise add it
-# under the next free index.
+params = {
+    "si_pipeline": pipeline,
+    "channel_downsample_rate": 2,
+}
+
+# Reuse the paramset_id if this pipeline is already in the table; or add new index.
 all_paramset_indices = LfpParamSet.to_arrays("paramset_index")
 paramset_index = max(all_paramset_indices) + 1
 LfpParamSet.insert1(
@@ -67,7 +68,7 @@ LfpParamSet.insert1(
         "paramset_index": paramset_index,
         "paramset_label": label,
         "paramset_description": description,
-        "params": pipeline,
+        "params": params,
     }
 )
 print(f"Inserted LfpParamSet with paramset_index={paramset_index}")
@@ -96,19 +97,17 @@ for insertion_key in insertion_keys:
 
     block_keys = [{**insertion_key, "block_start": bstart, "block_end": bend} for bstart, bend in blocks]
 
-    # Reuse a block set for this insertion that has exactly these blocks; otherwise
-    # make a new one under the next free block_set_id.
     all_block_set_ids = EphysBlockSet.to_arrays("block_set_id")
     block_set_id = max(all_block_set_ids) + 1
     
-    # Insert the blocks and the block set together, so a failure leaves no partial set.
+    # Insert the blocks and the block set together, so a failure doesn't leave a partial set.
     with dj.conn().transaction:
         block_set_key = {**insertion_key, "block_set_id": block_set_id}
         EphysBlock.insert(block_keys, skip_duplicates=True)
         EphysBlockSet.insert1(block_set_key)
         EphysBlockSet.EphysBlock.insert([{**block_set_key, **bk} for bk in block_keys])
+
     print(f"{insertion_key}: inserted EphysBlockSet block_set_id={block_set_id} ({len(blocks)} blocks)")
 
     # Block metadata (chunks, channels, electrode config), needed downstream.
     EphysBlockInfo.populate(block_keys, display_progress=True, suppress_errors=False)
-
