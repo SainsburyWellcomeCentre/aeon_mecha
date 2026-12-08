@@ -1,11 +1,11 @@
 """Datajoint schema to make an LFP recording from an AP recording."""
 
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import datajoint as dj
 from spikeinterface.extractors.neuropixels_utils import get_neuropixels_sample_shifts_from_probe
+from utils.ephys_utils import NP2_FS_HZ
 
 from aeon.dj_pipeline import acquisition, ephys, get_schema_name, spike_sorting
 from aeon.dj_pipeline.utils.ephys_utils import (
@@ -16,10 +16,6 @@ from aeon.dj_pipeline.utils.ephys_utils import (
 from aeon.dj_pipeline.utils.paths import get_sorting_root_dir
 
 schema = dj.Schema(get_schema_name("lfp"))
-
-# Neuropixels 2.0 gain, as in spike_sorting.PreProcessing - TODO: read this from the metadata
-NP2_GAIN_TO_UV = 3.05176
-NP2_OFFSET_TO_UV = -2048 * NP2_GAIN_TO_UV
 
 
 @schema
@@ -113,9 +109,17 @@ class LfpRecordingBlock(dj.Computed):
         )
         probe_part_number = (ephys.Probe & (ephys.ProbeInsertion & key)).fetch1("probe_part_number")
 
+        fs_hz = NP2_FS_HZ
+        # Neuropixels 2.0 gain - TODO: read this from the metadata
+        gain_to_uV = 3.05176
+        offset_to_uV = -2048 * gain_to_uV
+
         return (
             ephys_files,
             dir_types,
+            fs_hz,
+            gain_to_uV,
+            offset_to_uV,
             num_samples_per_chunk,
             channel_idx,
             num_channels,
@@ -130,6 +134,9 @@ class LfpRecordingBlock(dj.Computed):
         key,
         ephys_files,
         dir_types,
+        fs_hz: float,
+        gain_to_uV: float,
+        offset_to_uV: float,
         num_samples_per_chunk,
         channel_idx,
         num_channels,
@@ -142,24 +149,23 @@ class LfpRecordingBlock(dj.Computed):
         import spikeinterface as si
         import spikeinterface.preprocessing as spre
 
-        execution_time = datetime.now(UTC)
         output_dir = self.infer_output_dir(key)
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # TODO: refactor so that PreProcessing and LfpRecordingBlock can share ephys load code
-        recording = si.concatenate_recordings(
-            [
-                read_amplifier_recording(
-                    acquisition.Experiment.get_data_directory(key, directory_type=d) / f,
-                    fs_hz=spike_sorting.NP2_FS_HZ,
-                    num_channels=num_channels,
-                    gain_to_uV=NP2_GAIN_TO_UV,
-                    offset_to_uV=NP2_OFFSET_TO_UV,
-                    num_samples=num_samples,
-                )
-                for f, d, num_samples in zip(ephys_files, dir_types, num_samples_per_chunk, strict=True)
-            ]
-        )
+        si_recs = [
+            read_amplifier_recording(
+                acquisition.Experiment.get_data_directory(key, directory_type=d) / f,
+                fs_hz=fs_hz,
+                num_channels=num_channels,
+                gain_to_uV=gain_to_uV,
+                offset_to_uV=offset_to_uV,
+                num_samples=num_samples,
+            )
+            for f, d, num_samples in zip(ephys_files, dir_types, num_samples_per_chunk, strict=True)
+        ]
+        recording = si.concatenate_recordings(si_recs)
+
         probe = read_full_neuropixels_probe(probe_filepath, probe_part_number)
         recording.set_probe(probe=probe)
         recording.set_property("inter_sample_shift", get_neuropixels_sample_shifts_from_probe(probe))
@@ -172,16 +178,14 @@ class LfpRecordingBlock(dj.Computed):
 
         recording.save(format="binary", folder=output_dir / "recording", overwrite=True)
 
-        return output_dir, execution_time
+        return output_dir
 
-    def make_insert(self, key, output_dir, execution_time):
+    def make_insert(self, key, output_dir):
         """Insert the output directory of the saved LFP recording."""
         self.insert1(
             {
                 **key,
                 "lfp_output_dir": output_dir.relative_to(get_sorting_root_dir()).as_posix(),
-                "execution_time": execution_time,
-                "execution_duration": (datetime.now(UTC) - execution_time).total_seconds() / 3600,
             }
         )
 
@@ -261,3 +265,15 @@ class LfpRecording(dj.Computed):
         lfp_recording.dump_to_json(file_path, relative_to=sorting_root_dir)
 
         self.insert1({**key, "file_path": file_path.relative_to(sorting_root_dir).as_posix()})
+
+    def load_recording(self, key):
+        """Load the LFP recording for the given key."""
+        import spikeinterface as si
+
+        sorting_root_dir = get_sorting_root_dir()
+        output_dir = self.infer_output_dir(key)
+
+        recording_path = output_dir / "lfp_recording.json"
+        recording = si.load(recording_path, relative_to=sorting_root_dir)
+
+        return recording
