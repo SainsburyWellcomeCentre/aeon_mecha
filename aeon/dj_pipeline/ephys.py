@@ -621,11 +621,8 @@ class EphysChunk(dj.Manual):
             if ephys_file.suffix == ".arrow":
                 from pyarrow import ArrowInvalid
 
-                from aeon.dj_pipeline.utils.ephys_utils import read_amplifier_recording
-
                 try:
-                    # todo: remove `num_channels` if it becomes optional
-                    _ = read_amplifier_recording(ephys_file, fs_hz=30_000, num_channels=384)
+                    _ = read_amplifier_recording(ephys_file, fs_hz=30_000)
                 except ArrowInvalid:
                     from aeon.dj_pipeline.utils.spike_sorting_utils import create_uncorrupted_arrow_file
 
