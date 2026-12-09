@@ -5,10 +5,10 @@ from typing import Any
 
 import datajoint as dj
 from spikeinterface.extractors.neuropixels_utils import get_neuropixels_sample_shifts_from_probe
-from utils.ephys_utils import NP2_FS_HZ
 
 from aeon.dj_pipeline import acquisition, ephys, get_schema_name, spike_sorting
 from aeon.dj_pipeline.utils.ephys_utils import (
+    NP2_FS_HZ,
     read_amplifier_recording,
     read_full_neuropixels_probe,
     resolve_epoch_probe_json,
