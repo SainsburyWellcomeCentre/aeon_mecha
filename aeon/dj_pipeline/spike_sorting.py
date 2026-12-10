@@ -371,8 +371,8 @@ class PreProcessing(dj.Computed):
 
         # path could be a `.zarr` or a binary folder
         try:
-            # ``find_recording`` raises ValueError if multiple recordings are found
-            existing_rec_path = paths.find_recording()
+            # ``find_preprocessed_recording`` raises ValueError if multiple recordings are found
+            existing_rec_path = paths.find_preprocessed_recording()
         except FileNotFoundError:
             pass
         else:
@@ -498,7 +498,7 @@ class SpikeSorting(dj.Computed):
             job_kwargs = fork_safe_job_kwargs("30s", max_jobs=sorting_params.get("n_jobs"))
             sorting_params = {**job_kwargs, **sorting_params, "n_jobs": job_kwargs["n_jobs"]}
 
-        recording_for_sorting = si.load(paths.find_recording())
+        recording_for_sorting = si.load(paths.find_preprocessed_recording())
 
         si_sorting: si.sorters.BaseSorter = si.sorters.run_sorter(
             sorter_name=sorter_name,
@@ -580,7 +580,7 @@ class PostProcessing(dj.Computed):
         # But this loads and applies the preprocessing lazily => is slow
         si_recording = si.load(paths.recording_pkl, base_folder=paths.task_dir)
         # The cached recording is already preprocessed => much faster for postprocessing
-        cached_recording = si.load(paths.find_recording())
+        cached_recording = si.load(paths.find_preprocessed_recording())
 
         si_sorting: si.sorters.BaseSorter = si.load(paths.sorting_pkl, base_folder=paths.task_dir)
 
@@ -657,7 +657,7 @@ class PostProcessing(dj.Computed):
 
         # The preprocessed recording is a large, regenerable intermediate that only
         # SpikeSorting and PostProcessing read, so reclaim it now.
-        for removed in paths.remove_recording():
+        for removed in paths.remove_preprocessed_recording():
             logger.info(f"Deleted {removed} after post-processing.")
 
 

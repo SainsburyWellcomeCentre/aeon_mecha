@@ -156,7 +156,7 @@ class SortingPaths:
         return self.task_dir / (f"{name}.zarr" if save_format == "zarr" else name)
 
     def find_analyzer(self) -> Path:
-        """Return the existing sorting analyzer folder, preferring binary over zarr.
+        """Return the path of the existing sorting analyzer, preferring binary over zarr.
 
         Raises:
             FileNotFoundError: If neither sorting_analyzer nor sorting_analyzer.zarr exists.
@@ -171,8 +171,8 @@ class SortingPaths:
             f"Please verify the key is correct and that PreProcessing has been run for this block."
         )
 
-    def find_recording(self) -> Path:
-        """Return the saved recording, ready to pass to ``si.load``.
+    def find_preprocessed_recording(self) -> Path:
+        """Return the path of the saved preprocessed recording.
 
         Raises:
             FileNotFoundError: No recording exists. It is deleted once PostProcessing
@@ -191,8 +191,8 @@ class SortingPaths:
             raise ValueError(f"Found several recordings in {self.scratch_dir}: {recordings}")
         return recordings[0]
 
-    def remove_recording(self) -> list[Path]:
-        """Delete the saved recording(s) from scratch and return what was deleted."""
+    def remove_preprocessed_recording(self) -> list[Path]:
+        """Delete the saved preprocessed recording(s) from scratch and return what was deleted."""
         recordings = sorted(self.scratch_dir.glob("recording*"))
         for path in recordings:
             if path.is_dir():
