@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import datajoint as dj
-from spikeinterface.core.zarrextractors import super_zarr_open
 
 from aeon.dj_pipeline import get_schema_name, spike_sorting
 
@@ -177,14 +176,12 @@ class ApplyOfficialCuration(dj.Imported):
         params = (spike_sorting.SortingParamSet & key).fetch1("params")
         save_format = params.get("save_format", "zarr")
         curated_analyzer_dir = paths.curated_analyzer_dir(curation_id, save_format)
-        if save_format == "zarr":
-            logger.info(f"Saving curated analyzer to: {curated_analyzer_dir}")
-            if curated_analyzer_dir.exists():
-                shutil.rmtree(curated_analyzer_dir)
-            curated_analyzer.save_as(format="zarr", folder=curated_analyzer_dir)
-        else:
-            logger.info(f"Saving curated analyzer to: {curated_analyzer_dir}")
-            curated_analyzer.save(folder=curated_analyzer_dir, overwrite=True)
+        logger.info(f"Saving curated analyzer to: {curated_analyzer_dir}")
+        if curated_analyzer_dir.exists():
+            shutil.rmtree(curated_analyzer_dir)
+        curated_analyzer.save_as(
+            format="zarr" if save_format == "zarr" else "binary_folder", folder=curated_analyzer_dir
+        )
 
         # Store the applied analyzer directory path in ManualCuration.File
         analyzer_file_entry = {
@@ -266,6 +263,27 @@ class ApplyOfficialCuration(dj.Imported):
         )
 
 
+def _save_curation_draft(curation_data: dict, curation_dir: Path) -> None:
+    """Store the GUI's curation as the draft in curation_dir, where save_manual_curation() reads it.
+
+    Passed to spikeinterface_gui's run_mainwindow() as ``curation_callback``, so its "Save
+    curation" button calls this.
+
+    Args:
+        curation_data: The curation dict the GUI passes to its callback.
+        curation_dir: The task's curation folder (SortingPaths.curation_dir).
+    """
+    try:
+        (curation_dir / "curation_data.json").write_text(json.dumps(curation_data, indent=4))
+    except OSError as e:
+        # Provide clear error for the common case of /Volumes/aeon mount dropping mid-session.
+        raise OSError(
+            f"Could not save the curation to {curation_dir}. Check the connection to the "
+            "/Volumes/aeon server, then click 'Save curation' again."
+        ) from e
+    logger.info(f"Curation draft saved: {curation_dir}")
+
+
 def launch_spikeinterface_gui(
     key: dict,
     parent_curation_id: int | None = None,
@@ -291,8 +309,8 @@ def launch_spikeinterface_gui(
             run_mainwindow(). If None, the GUI's default layout is used.
         label_definitions: Optional custom label categories to pass to spikeinterface_gui's
             run_mainwindow(). This replaces the built-in defaults entirely (it does not
-            merge with them), and only takes effect for blocks with no curation_data.json /
-            zarr curation attrs already saved and no parent curation - existing saved curations
+            merge with them), and only takes effect for blocks with no pending curation and
+            no parent curation - existing saved curations
             keep whatever label_definitions they were saved with. If None, the GUI's defaults
             are used.
         with_traces: If False, drops the "trace"/"tracemap" views (regardless of whether
@@ -303,32 +321,23 @@ def launch_spikeinterface_gui(
     """
     import spikeinterface as si
 
-    analyzer_dir = spike_sorting.PreProcessing.paths(key).find_analyzer()
-
-    # Handle parent curation if specified
-    gui_dir = analyzer_dir / "spikeinterface_gui"
+    paths = spike_sorting.PreProcessing.paths(key)
+    analyzer_dir = paths.find_analyzer()
+    curation_dir = paths.curation_dir
 
     try:
-        gui_dir.mkdir(parents=True, exist_ok=True)
+        curation_dir.mkdir(parents=True, exist_ok=True)
     except PermissionError as e:
-        raise PermissionError(f"No permission to create directory: {gui_dir}") from e
+        raise PermissionError(f"No permission to create directory: {curation_dir}") from e
     except OSError as e:
-        raise OSError(f"Failed to create directory {gui_dir}: {e}") from e
+        raise OSError(f"Failed to create directory {curation_dir}: {e}") from e
 
-    curation_data_file = gui_dir / "curation_data.json"
-    metadata_file = gui_dir / "curation_metadata.json"
+    draft_file = curation_dir / "curation_data.json"
+    metadata_file = curation_dir / "curation_metadata.json"
 
-    # Pending curation: GUI work saved to the analyzer ("Save in analyzer") but not yet recorded via
-    # save_manual_curation, which clears it. Stored in curation_data.json (binary) or zarr attrs (zarr).
-    if analyzer_dir.name.endswith(".zarr"):
-        zarr_root = super_zarr_open(analyzer_dir, mode="r")
-        has_pending_curation = (
-            "spikeinterface_gui" in zarr_root.keys()
-            and "curation_data" in zarr_root["spikeinterface_gui"].attrs.keys()
-        )
-
-    else:
-        has_pending_curation = curation_data_file.exists()
+    # Pending curation: GUI work saved with "Save curation" but not yet recorded via
+    # save_manual_curation, which clears it.
+    has_pending_curation = draft_file.exists()
 
     parent_curation_dict = None
     if parent_curation_id is not None:
@@ -362,15 +371,14 @@ def launch_spikeinterface_gui(
 
         if has_pending_curation:
             logger.warning(
-                f"WARNING: curation data not yet saved with save_curation.py exists in {gui_dir}. "
+                f"WARNING: curation data not yet saved with save_curation.py exists in {curation_dir}. "
                 "It will be OVERWRITTEN if you proceed with loading the parent curation. "
                 "Please either finish and save the current curation using save_curation.py, "
                 "or clear it manually."
             )
             return
 
-        # Hand the parent to the GUI directly (run_mainwindow's curation_dict takes precedence over
-        # anything saved in the analyzer), so it loads for both binary and zarr analyzers.
+        # Hand the parent to the GUI directly (run_mainwindow's curation_dict)
         logger.info(f"Loading parent curation (curation_id={parent_curation_id})...")
         with open(parent_file) as f:
             parent_curation_dict = json.load(f)
@@ -386,26 +394,23 @@ def launch_spikeinterface_gui(
         metadata_file.unlink()
         logger.info("Cleared previous parent curation metadata (starting from raw)")
 
-    # Warn about existing pending curation data (if not loading from parent)
+    # Resume existing pending curation data (if not loading from parent)
+    curation_dict = parent_curation_dict
     if has_pending_curation and parent_curation_id is None:
-        # "Save in analyzer" rewrites curation_data.json (binary), .zattrs (zarr v2) or zarr.json
-        # (zarr v3), so the newest of these is the last save.
-        pending_files = [gui_dir / name for name in ("curation_data.json", ".zattrs", "zarr.json")]
-        mtimes = [f.stat().st_mtime for f in pending_files if f.exists()]
-        last_modified = ""
-        if mtimes:
-            file_mtime = datetime.fromtimestamp(max(mtimes), tz=UTC)
-            days_ago = (datetime.now(UTC) - file_mtime).total_seconds() / 86400
-            last_modified = (
-                f"Last modified: {file_mtime.strftime('%Y-%m-%d %H:%M:%S UTC')} ({days_ago:.1f} days ago). "
-            )
+        with open(draft_file) as f:
+            curation_dict = json.load(f)
+        file_mtime = datetime.fromtimestamp(draft_file.stat().st_mtime, tz=UTC)
+        days_ago = (datetime.now(UTC) - file_mtime).total_seconds() / 86400
+        last_modified = (
+            f"Last modified: {file_mtime.strftime('%Y-%m-%d %H:%M:%S UTC')} ({days_ago:.1f} days ago). "
+        )
 
         logger.warning(
-            f"Existing curation data found in {gui_dir}. "
+            f"Existing curation data found in {curation_dir}. "
             f"{last_modified}"
             "This curation has NOT been saved to a curation_id in the ManualCuration table yet. "
             "This is fine if you are picking up where you left off, but be wary of saving over "
-            "the curation if it is from another user. NOTE: Clicking 'Save in analyzer' in the "
+            "the curation if it is from another user. NOTE: Clicking 'Save curation' in the "
             "GUI will OVERWRITE the existing curation data with your new additions."
         )
 
@@ -472,7 +477,9 @@ def launch_spikeinterface_gui(
             sorting_analyzer,
             mode="desktop",
             curation=True,
-            curation_dict=parent_curation_dict,
+            curation_dict=curation_dict,
+            curation_callback=_save_curation_draft,
+            curation_callback_kwargs={"curation_dir": curation_dir},
             layout=layout,
             label_definitions=label_definitions,
             skip_extensions=failed_extensions or None,
@@ -504,10 +511,8 @@ def save_manual_curation(key: dict, description: str = "") -> int:
     Returns:
         The curation_id assigned to the saved curation.
     """
-    analyzer_dir = spike_sorting.PreProcessing.paths(key).find_analyzer()
-    gui_dir = analyzer_dir / "spikeinterface_gui"
-    curation_data_file = gui_dir / "curation_data.json"
-    is_zarr = analyzer_dir.name.endswith(".zarr")
+    curation_dir = spike_sorting.PreProcessing.paths(key).curation_dir
+    draft_file = curation_dir / "curation_data.json"
 
     # ManualCuration's insert needs the *complete* primary key (adds subject, probe_type,
     # electrode_config_name, etc. via -> SpikeSorting), not just the sorting-task fields
@@ -516,47 +521,27 @@ def save_manual_curation(key: dict, description: str = "") -> int:
     # not for insert1).
     full_key = (spike_sorting.SpikeSorting & key).fetch1("KEY")
 
-    # Load the curation_data dict saved by the SI GUI's "Save in analyzer" button. For
-    # binary_folder analyzers this is a plain curation_data.json file; for zarr analyzers
-    # (Controller.save_curation_in_analyzer's zarr branch) it's stored in the zarr group's
-    # .zattrs under a "curation_data" key instead - there is no curation_data.json at all.
-    if is_zarr:
-        curation_data = None
-        if gui_dir.exists():
-            zarr_root = super_zarr_open(analyzer_dir, mode="r")
-            if (
-                "spikeinterface_gui" in zarr_root.keys()
-                and "curation_data" in zarr_root["spikeinterface_gui"].attrs.keys()
-            ):
-                curation_data = zarr_root["spikeinterface_gui"].attrs["curation_data"]
-        if curation_data is None:
-            raise FileNotFoundError(
-                f"No curation_data found in zarr attrs at {gui_dir}/.zattrs\n"
-                "Please ensure you have saved your curation in the SI GUI using the "
-                "'Save in analyzer' button."
-            )
-    else:
-        if not curation_data_file.exists():
-            raise FileNotFoundError(
-                f"Curation data file not found: {curation_data_file}\n"
-                "Please ensure you have saved your curation in the SI GUI using the "
-                "'Save in analyzer' button."
-            )
-        with open(curation_data_file) as f:
-            curation_data = json.load(f)
+    # Load the draft saved by the GUI's "Save curation" button (see _save_curation_draft)
+    if not draft_file.exists():
+        raise FileNotFoundError(
+            f"Curation data file not found: {draft_file}\n"
+            "Please ensure you have saved your curation in the SI GUI using the "
+            "'Save curation' button."
+        )
+    with open(draft_file) as f:
+        curation_data = json.load(f)
 
     # Find the next available curation_id
     existing_ids = (ManualCuration & key).to_arrays("curation_id")
     next_curation_id = max(existing_ids) + 1 if len(existing_ids) > 0 else 1
 
-    # Write a versioned snapshot as its own JSON file - needed regardless of source format,
-    # since ManualCuration.File tracks an actual file on disk (filepath@dj_store).
+    # Write a versioned snapshot as its own JSON file, tracked by ManualCuration.File (filepath@dj_store)
     curated_file_name = f"curation_data_id{next_curation_id}.json"
-    curated_file_path = gui_dir / curated_file_name
+    curated_file_path = curation_dir / curated_file_name
     with open(curated_file_path, "w") as f:
         json.dump(curation_data, f, indent=4)
 
-    # Verify the write was successful and valid before clearing the original
+    # Verify the write was successful and valid before deleting the draft
     if not curated_file_path.exists():
         raise RuntimeError(f"Failed to write curation snapshot to {curated_file_path}")
     try:
@@ -565,9 +550,8 @@ def save_manual_curation(key: dict, description: str = "") -> int:
     except json.JSONDecodeError as e:
         raise RuntimeError(f"Written curation snapshot is not valid JSON: {curated_file_path}") from e
 
-    # Read parent_curation_id from metadata file if it exists (plain file, same location
-    # for both formats - it lives in the spikeinterface_gui directory either way)
-    metadata_file = gui_dir / "curation_metadata.json"
+    # Read parent_curation_id from metadata file if it exists
+    metadata_file = curation_dir / "curation_metadata.json"
     parent_curation_id = -1  # Default: based on raw sorting results
     if metadata_file.exists():
         try:
@@ -582,10 +566,10 @@ def save_manual_curation(key: dict, description: str = "") -> int:
             )
             parent_curation_id = -1
 
-    # Insert into ManualCuration/ManualCuration.File *before* clearing the live copy below:
-    # if this fails (e.g. a schema/connection issue), the live curation_data is still intact
+    # Insert into ManualCuration/ManualCuration.File *before* deleting the draft below:
+    # if this fails (e.g. a schema/connection issue), the draft is still intact
     # and save_manual_curation() can just be retried, rather than leaving an orphaned
-    # snapshot file on disk with no way to reconstruct it from the (already-cleared) source.
+    # snapshot file on disk with no way to reconstruct it from the (already-deleted) draft.
     #
     # Wrap both inserts in one transaction so the master and its File part land together or
     # not at all. This is a standalone function, not a table make(), so it gets none of the
@@ -610,14 +594,9 @@ def save_manual_curation(key: dict, description: str = "") -> int:
         ManualCuration.insert1(curation_entry)
         ManualCuration.File.insert1(file_entry)
 
-    # Now safe to clear the original, live-editable copy
-    if is_zarr:
-        zarr_root = super_zarr_open(analyzer_dir, mode="r")
-        del zarr_root["spikeinterface_gui"].attrs["curation_data"]
-        logger.info(f"Cleared curation_data from zarr attrs (saved as {curated_file_name})")
-    else:
-        curation_data_file.unlink()
-        logger.info(f"Deleted original curation_data.json (saved as {curated_file_name})")
+    # Now safe to delete the draft
+    draft_file.unlink()
+    logger.info(f"Deleted draft curation_data.json (saved as {curated_file_name})")
 
     # Clean up metadata file after successful save (metadata is now in database)
     if metadata_file.exists():

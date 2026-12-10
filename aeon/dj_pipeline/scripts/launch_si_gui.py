@@ -98,32 +98,6 @@ def _print_launch_time() -> None:
     QtMainWindow.show = patched_show
 
 
-def _analyzer_saved_confirmation() -> None:
-    """Print a one-line confirmation when "Save in analyzer" succeeds.
-
-    The underlying method gives no feedback at all on success :). On failure, print a
-    clear explanation for the common case (the /Volumes/aeon network mount dropping
-    mid-session, which raises some OSError subclass) instead of a bare traceback.
-    """
-    from spikeinterface_gui.controller import Controller
-
-    original_save = Controller.save_curation_in_analyzer
-
-    def patched_save(self):
-        try:
-            original_save(self)
-        except OSError as e:
-            print(
-                f"Save in analyzer FAILED - could not write to {self.analyzer.folder}\n"
-                f"Check connection to /Volumes/aeon server, then retry 'Save in analyzer'.\n"
-                f"Error: {type(e).__name__}: {e}"
-            )
-            return
-        print(f"Curation saved in analyzer: {self.analyzer.folder}")
-
-    Controller.save_curation_in_analyzer = patched_save
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -179,12 +153,12 @@ if __name__ == "__main__":
         "paramset_id": "400",
     }
     # Optional: parent_curation_id to base this curation on an existing curation.
-    # If provided, the curation_data.json file will be initialized from the specified curation.
-    # If None, starts from the raw sorting results.
+    # If provided, the GUI opens with the specified curation loaded.
+    # If None, resumes the pending draft if there is one, otherwise starts from the raw sorting results.
     parent_curation_id = None
 
     # Custom label categories for the curation panel. Only applies to blocks with no
-    # curation_data.json / zarr curation attrs already saved - see launch_spikeinterface_gui().
+    # pending curation draft - see launch_spikeinterface_gui().
     # "tags" is edited via the multitag plugin view registered below, not the built-in unit
     # table editor. label_options comes from the CurationTag lookup - the single source of
     # truth that SortedSpikes.UnitTag foreign-keys into and the read-back reads - so the GUI,
@@ -229,7 +203,6 @@ if __name__ == "__main__":
 
     _set_window_title(key)
     _print_launch_time()
-    _analyzer_saved_confirmation()
 
     # Launch SpikeInterface GUI for manual curation
     try:
@@ -245,8 +218,8 @@ if __name__ == "__main__":
         raise
 
     # IMPORTANT: While using the SpikeInterface GUI for manual curation,
-    # remember to periodically click the "Save in analyzer" button to save your work.
-    # This ensures your curation changes are preserved in the sorting_analyzer directory.
+    # remember to periodically click the "Save curation" button to save your work.
+    # This saves a draft of your curation in the block's curations/ directory.
     #
     # NOTE: If multiple users are curating the same session simultaneously, be aware that
     # saving in the GUI will overwrite the curation_data.json file. To preserve your curation

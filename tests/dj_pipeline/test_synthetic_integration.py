@@ -6,7 +6,6 @@ own minimal DB state to exercise a specific behavior.
 
 import csv
 import gc
-import json
 import logging
 import os
 import time
@@ -24,6 +23,7 @@ from ephys_factories import (
     make_synthetic_ephys_epoch,
     register_synthetic_subject_and_probe,
 )
+from spikeinterface.curation.curation_model import Curation
 
 logger = logging.getLogger(__name__)
 pytestmark = pytest.mark.integration
@@ -54,22 +54,6 @@ def _write_harpsync_csv(
                     "harp_time": harp_base + s,
                 }
             )
-
-
-def _write_metadata_yml(epoch_dir: Path, device_name: str, probe_b_filename: str | None = None):
-    """Write a minimal Metadata.yml with one or two probe configurations."""
-    metadata = {
-        "Devices": {
-            device_name + "e": {
-                "DeviceName": device_name,
-                "ConfigurationA": {"ProbeInterfaceFileName": None},  # disabled
-                "ConfigurationB": {"ProbeInterfaceFileName": probe_b_filename}
-                if probe_b_filename
-                else {"ProbeInterfaceFileName": None},
-            },
-        },
-    }
-    (epoch_dir / "Metadata.yml").write_text(json.dumps(metadata))
 
 
 def _register_experiment_only(tmp_path: Path, raw_dir: Path, experiment_name: str):
@@ -131,12 +115,15 @@ def _register_experiment_only(tmp_path: Path, raw_dir: Path, experiment_name: st
         )
 
 
-def _insert_synthetic_sorting_task(block_key: dict, chunk_starts=()) -> dict:
+def _insert_synthetic_sorting_task(
+    block_key: dict, chunk_starts=(), paramset_id: str = "test-paramset", params: dict | None = None
+) -> dict:
     """Insert EphysBlock through PostProcessing for ``block_key``, without running any sorting.
 
     Uses the probe insertion's electrode config, a one-electrode "all" group and a
-    "test-paramset" Kilosort4 paramset. PreProcessing.sorting_output_dir is the experiment
-    name, so the raw analyzer goes in ``get_sorting_root_dir() / experiment_name``.
+    Kilosort4 paramset ``paramset_id`` with ``params``.
+    PreProcessing.sorting_output_dir is the experiment name, so the raw analyzer goes in
+    ``get_sorting_root_dir() / experiment_name``.
     ``chunk_starts`` fills EphysBlockInfo.Chunk (needed by SyncedSpikes, not SortedSpikes).
 
     Returns the sorting task key.
@@ -181,10 +168,10 @@ def _insert_synthetic_sorting_task(block_key: dict, chunk_starts=()) -> dict:
     )
     spike_sorting.SortingParamSet.insert1(
         {
-            "paramset_id": "test-paramset",
+            "paramset_id": paramset_id,
             "sorting_method": "kilosort4",
             "paramset_description": "synthetic",
-            "params": {},
+            "params": params or {},
         },
         skip_duplicates=True,
     )
@@ -193,7 +180,7 @@ def _insert_synthetic_sorting_task(block_key: dict, chunk_starts=()) -> dict:
         **block_key,
         **econfig_key,
         "electrode_group": "all",
-        "paramset_id": "test-paramset",
+        "paramset_id": paramset_id,
     }
     spike_sorting.SortingTask.insert1(sorting_task_key)
 
@@ -213,6 +200,26 @@ def _insert_synthetic_sorting_task(block_key: dict, chunk_starts=()) -> dict:
             allow_direct_insert=True,
         )
     return sorting_task_key
+
+
+def _setup_synthetic_sorting_task(tmp_path, experiment_name, subject_name, **task_kwargs) -> dict:
+    """Register a synthetic subject and probe, then insert a one-minute block's sorting task.
+
+    ``task_kwargs`` are passed to ``_insert_synthetic_sorting_task``. Returns the sorting task key.
+    """
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    epoch_start = register_synthetic_subject_and_probe(
+        tmp_path, raw_dir, experiment_name, subject_name, epoch_dir_name="2024-06-13T10-24-07"
+    )
+    block_key = {
+        "experiment_name": experiment_name,
+        "subject": subject_name,
+        "insertion_number": 1,
+        "block_start": epoch_start,
+        "block_end": epoch_start + timedelta(minutes=1),
+    }
+    return _insert_synthetic_sorting_task(block_key, **task_kwargs)
 
 
 class TestEpochEndLookback:
@@ -874,62 +881,6 @@ class TestSpikeSortingLupin:
         assert len(sorting.unit_ids) > 0
 
 
-def _populate_curated_block(tmp_path_factory, experiment_name, subject_name, sorting) -> dict:
-    """Populate SortedSpikes for one block whose official curation has an applied analyzer.
-
-    ``sorting`` is the curated analyzer (one channel: contact "0" = electrode 0), with
-    properties set by each test case.
-
-    Returns the block key.
-    """
-    from aeon.dj_pipeline import spike_sorting, spike_sorting_curation
-
-    tmp_path = tmp_path_factory.mktemp(experiment_name)
-    raw_dir = tmp_path / "raw"
-    raw_dir.mkdir()
-    epoch_start = register_synthetic_subject_and_probe(
-        tmp_path, raw_dir, experiment_name, subject_name, epoch_dir_name="2024-06-13T10-24-07"
-    )
-    block_key = {
-        "experiment_name": experiment_name,
-        "subject": subject_name,
-        "insertion_number": 1,
-        "block_start": epoch_start,
-        "block_end": epoch_start + timedelta(minutes=1),
-    }
-    sorting_task_key = _insert_synthetic_sorting_task(block_key)
-
-    recording = si.generate_recording(
-        durations=[0.1], num_channels=1, sampling_frequency=sorting.sampling_frequency, seed=0
-    )
-    curated_analyzer_dir = spike_sorting.PreProcessing.paths(sorting_task_key).curated_analyzer_dir(
-        1, "zarr"
-    )
-    analyzer = si.create_sorting_analyzer(
-        sorting, recording, format="zarr", folder=curated_analyzer_dir, sparse=False
-    )
-    analyzer.compute(["random_spikes", "templates", "spike_locations"])
-
-    curation_key = {**sorting_task_key, "curation_id": 1}
-    spike_sorting_curation.ManualCuration.insert1(
-        {
-            **curation_key,
-            "curation_datetime": datetime.now(UTC),
-            "parent_curation_id": -1,
-            "curation_method": "SpikeInterface",
-        }
-    )
-    spike_sorting_curation.ManualCuration.File.insert1(
-        {**curation_key, "file_name": "curation_applied_analyzer", "file": curated_analyzer_dir}
-    )
-    spike_sorting_curation.OfficialCuration.insert1(curation_key)
-
-    spike_sorting.SortedSpikes.populate(
-        {"experiment_name": experiment_name}, display_progress=False, suppress_errors=False
-    )
-    return block_key
-
-
 _CURATED_ANALYZER_CASES = [
     # Units 1-3 carry a curator "quality" label that deliberately disagrees with KSLabel, so the
     # test shows the curator's label wins. Unit 3's label has an uppercase letter and surrounding
@@ -976,12 +927,23 @@ class TestSortedSpikesCuratedAnalyzer:
 
     @pytest.fixture(scope="class", params=_CURATED_ANALYZER_CASES, ids=lambda case: case["name"])
     def curated_block(self, request, ephys_full_pipeline, tmp_path_factory):
-        """Populate a curated block for each case in _CURATED_ANALYZER_CASES.
+        """Populate SortedSpikes for a block whose official curation has an applied analyzer.
 
-        Each case sets the curated analyzer's unit properties. Returns the block key and the
-        expected values (unit_quality, unit_tags) for that case.
+        Runs once per case in _CURATED_ANALYZER_CASES, which sets the curated analyzer's unit
+        properties. Returns the sorting task key and the expected values (unit_quality,
+        unit_tags) for that case.
         """
+        from aeon.dj_pipeline import spike_sorting, spike_sorting_curation
+
         case = request.param
+        experiment_name = f"test_curated_{case['name']}"
+        sorting_task_key = _setup_synthetic_sorting_task(
+            tmp_path_factory.mktemp(experiment_name),
+            experiment_name,
+            f"test-mouse-curated-{case['name']}",
+        )
+
+        # Curated analyzer with one channel (contact "0" = electrode 0)
         sorting = si.NumpySorting.from_unit_dict(
             {
                 1: np.array([100, 900]),
@@ -993,27 +955,49 @@ class TestSortedSpikesCuratedAnalyzer:
         )
         for name, values in case["properties"].items():
             sorting.set_property(name, np.array(values))
-        block_key = _populate_curated_block(
-            tmp_path_factory,
-            f"test_curated_{case['name']}",
-            f"test-mouse-curated-{case['name']}",
-            sorting,
+        recording = si.generate_recording(
+            durations=[0.1], num_channels=1, sampling_frequency=sorting.sampling_frequency, seed=0
         )
-        return block_key, case["expected"]
+        curated_analyzer_dir = spike_sorting.PreProcessing.paths(sorting_task_key).curated_analyzer_dir(
+            1, "zarr"
+        )
+        analyzer = si.create_sorting_analyzer(
+            sorting, recording, format="zarr", folder=curated_analyzer_dir, sparse=False
+        )
+        analyzer.compute(["random_spikes", "templates", "spike_locations"])
+
+        curation_key = {**sorting_task_key, "curation_id": 1}
+        spike_sorting_curation.ManualCuration.insert1(
+            {
+                **curation_key,
+                "curation_datetime": datetime.now(UTC),
+                "parent_curation_id": -1,
+                "curation_method": "SpikeInterface",
+            }
+        )
+        spike_sorting_curation.ManualCuration.File.insert1(
+            {**curation_key, "file_name": "curation_applied_analyzer", "file": curated_analyzer_dir}
+        )
+        spike_sorting_curation.OfficialCuration.insert1(curation_key)
+
+        spike_sorting.SortedSpikes.populate(
+            {"experiment_name": experiment_name}, display_progress=False, suppress_errors=False
+        )
+        return sorting_task_key, case["expected"]
 
     def test_curation_id_is_recorded(self, curated_block):
         """SortedSpikes records the official curation_id, not -1 (raw sorting)."""
         from aeon.dj_pipeline import spike_sorting
 
-        block_key, _ = curated_block
-        assert (spike_sorting.SortedSpikes & block_key).fetch1("curation_id") == 1
+        task_key, _ = curated_block
+        assert (spike_sorting.SortedSpikes & task_key).fetch1("curation_id") == 1
 
     def test_unit_quality_precedence(self, curated_block):
         """unit_quality is the curator's "quality" label, else KSLabel, else "n.a."."""
         from aeon.dj_pipeline import spike_sorting
 
-        block_key, expected = curated_block
-        units = (spike_sorting.SortedSpikes.Unit & block_key).proj("unit_quality").to_dicts()
+        task_key, expected = curated_block
+        units = (spike_sorting.SortedSpikes.Unit & task_key).proj("unit_quality").to_dicts()
         assert {u["unit"]: u["unit_quality"] for u in units} == expected["unit_quality"]
 
     def test_unit_tags_are_one_row_per_tagged_unit(self, curated_block):
@@ -1023,6 +1007,92 @@ class TestSortedSpikesCuratedAnalyzer:
         """
         from aeon.dj_pipeline import spike_sorting
 
-        block_key, expected = curated_block
-        tag_rows = (spike_sorting.SortedSpikes.UnitTag & block_key).to_dicts()
+        task_key, expected = curated_block
+        tag_rows = (spike_sorting.SortedSpikes.UnitTag & task_key).to_dicts()
         assert sorted((r["unit"], r["tag"]) for r in tag_rows) == expected["unit_tags"]
+
+
+class TestApplyOfficialCuration:
+    """ApplyOfficialCuration applies the official ManualCuration's JSON to the raw analyzer."""
+
+    @pytest.fixture(scope="class", params=["zarr", "binary"])
+    def applied(self, request, ephys_full_pipeline, tmp_path_factory):
+        """Write a raw analyzer, save a GUI curation that removes unit 3, make official and apply it.
+
+        Runs once per save_format. Returns the save_format, the task's SortingPaths and the
+        curation key.
+        """
+        from aeon.dj_pipeline import spike_sorting, spike_sorting_curation
+
+        save_format = request.param
+        experiment_name = f"test_apply_curation_{save_format}"
+        task_key = _setup_synthetic_sorting_task(
+            tmp_path_factory.mktemp(experiment_name),
+            experiment_name,
+            f"test-mouse-apply-{save_format}",
+            paramset_id=f"test-{save_format}",
+            params={"save_format": save_format},
+        )
+
+        # Minimal PostProcessing: write the raw analyzer in paramset's save_format
+        paths = spike_sorting.PreProcessing.paths(task_key)
+        analyzer_dir = paths.analyzer_dir(save_format)
+        sorting = si.NumpySorting.from_unit_dict(
+            {1: np.array([100, 900]), 2: np.array([1200]), 3: np.array([2000, 2500])},
+            sampling_frequency=30000.0,
+        )
+        recording = si.generate_recording(durations=[0.1], num_channels=1, seed=0)
+        si.create_sorting_analyzer(
+            sorting,
+            recording,
+            format="zarr" if save_format == "zarr" else "binary_folder",
+            folder=analyzer_dir,
+            sparse=False,
+        )
+
+        # Manual curation: remove unit 3
+        paths.curation_dir.mkdir()
+        curation = Curation(format_version="2", unit_ids=[1, 2, 3], removed=[3])
+        spike_sorting_curation._save_curation_draft(curation.model_dump(), paths.curation_dir)
+        curation_id = spike_sorting_curation.save_manual_curation(task_key)
+
+        curation_key = {**task_key, "curation_id": curation_id}
+        spike_sorting_curation.OfficialCuration.insert1(curation_key)
+        spike_sorting_curation.ApplyOfficialCuration.populate(
+            {"experiment_name": experiment_name}, display_progress=False, suppress_errors=False
+        )
+        return save_format, paths, curation_key
+
+    def test_manual_curation_saved(self, applied):
+        """save_manual_curation registers a snapshot in ManualCuration.File and clears the draft."""
+        from aeon.dj_pipeline import spike_sorting_curation
+
+        _, paths, curation_key = applied
+        snapshot = f"curation_data_id{curation_key['curation_id']}.json"
+        assert spike_sorting_curation.ManualCuration.File & curation_key & {"file_name": snapshot}
+        assert (paths.curation_dir / snapshot).exists()
+        assert not (paths.curation_dir / "curation_data.json").exists()
+
+    def test_removed_unit_count(self, applied):
+        """ApplyOfficialCuration records the one removed unit."""
+        from aeon.dj_pipeline import spike_sorting_curation
+
+        _, _, curation_key = applied
+        apply_row = spike_sorting_curation.ApplyOfficialCuration & curation_key
+        assert apply_row.fetch1("removed_unit_count") == 1
+
+    def test_curated_analyzer_saved(self, applied):
+        """The curated analyzer is saved in curated_analyzer_dir without unit 3."""
+        from aeon.dj_pipeline import spike_sorting_curation
+
+        save_format, paths, curation_key = applied
+        stored = (
+            spike_sorting_curation.ManualCuration.File
+            & curation_key
+            & {"file_name": "curation_applied_analyzer"}
+        ).fetch1("file")
+        curated_dir = Path(stored.full_path)
+        assert curated_dir == paths.curated_analyzer_dir(curation_key["curation_id"], save_format)
+        analyzer = si.load_sorting_analyzer(curated_dir)
+        assert analyzer.format == ("zarr" if save_format == "zarr" else "binary_folder")
+        assert list(analyzer.unit_ids) == [1, 2]
