@@ -1,17 +1,16 @@
-"""Pure helpers for the spike sorting pipeline's zarr/binary intermediate handling.
-
-These functions have no database or table dependencies, so they live here (rather
-than in spike_sorting.py) to keep them importable and unit-testable without
-activating the spike_sorting schema.
-"""
+"""Helpers for the spike sorting pipeline: the task file layout and its intermediates."""
 
 import importlib.util
 import os
+import shutil
 import warnings
+from dataclasses import dataclass
 from pathlib import Path
 
 import datajoint as dj
 import numpy as np
+
+import aeon.dj_pipeline as _pipeline
 
 logger = dj.logger
 
@@ -78,23 +77,129 @@ def extend_clock(onix_ts: np.ndarray, n_samples: int, max_extrapolation: int, na
     return np.concatenate([onix_ts, tail[-1] + extra])
 
 
-def resolve_analyzer_dir(output_dir: Path) -> Path:
-    """Find sorting analyzer directory, checking both binary and zarr paths.
+@dataclass(frozen=True)
+class SortingPaths:
+    """Where the files of one sorting task (block x electrode group x paramset) live.
 
-    Raises:
-        FileNotFoundError: If neither sorting_analyzer nor sorting_analyzer.zarr exists.
+    Everything is under ``task_dir`` in the backed-up ``ceph_aeon`` store (``/ceph/aeon``)
+    except the large preprocessed recording, which goes to the mirror of ``task_dir``
+    under the non-backed-up ``ceph_aeon_scratch`` root (``/ceph/scratch``; see
+    ``scratch_dir``)::
+
+        <task_dir>/si_recording.pkl            PreProcessing: the recording recipe
+        <scratch_dir>/recording[.zarr]         PreProcessing: the saved recording,
+                                               deleted after PostProcessing
+        <task_dir>/spike_sorting/              SpikeSorting, incl. si_sorting.pkl
+        <task_dir>/sorting_analyzer[.zarr]     PostProcessing
+        <task_dir>/sorting_analyzer_curated_id<N>[.zarr]
+                                               ManualCuration (official curation N)
+
+    Build it with ``spike_sorting.PreProcessing.paths(key)`` for a populated task, or
+    from ``SortingTask.infer_output_dir(key)`` before PreProcessing has run.
+
+    Attributes:
+        task_dir: Absolute path of the task's directory under ``ceph_aeon``, i.e. the sorting root
+            joined with ``PreProcessing.sorting_output_dir``.
     """
-    analyzer_dir = output_dir / "sorting_analyzer"
-    if analyzer_dir.exists():
-        return analyzer_dir
-    analyzer_dir = output_dir / "sorting_analyzer.zarr"
-    if analyzer_dir.exists():
-        return analyzer_dir
-    raise FileNotFoundError(
-        f"Sorting analyzer directory not found in {output_dir} "
-        f"(checked sorting_analyzer and sorting_analyzer.zarr). "
-        f"Please verify the key is correct and that PreProcessing has been run for this block."
-    )
+
+    task_dir: Path
+
+    @property
+    def recording_pkl(self) -> Path:
+        """Pickled recording recipe (raw files + preprocessing steps); kept under ``ceph_aeon``."""
+        return self.task_dir / "si_recording.pkl"
+
+    @property
+    def scratch_dir(self) -> Path:
+        """Mirror of ``task_dir`` under the scratch root for the saved recording.
+
+        The preprocessed recording is only read by the sorting step and is not DB-tracked,
+        so it goes on the non-backed-up scratch filesystem. The scratch root
+        (``ceph_aeon_scratch`` in ``repository_config``, default ``/ceph/scratch``) mirrors
+        the ``ceph_aeon`` sub-path.
+
+        Falls back to ``task_dir`` when the scratch root is unset or not an existing
+        directory (e.g. local/CI machines without ``/ceph/scratch``), or ``task_dir`` is
+        not under ``ceph_aeon``.
+        """
+        scratch_root = _pipeline.repository_config.get("ceph_aeon_scratch")
+        if not scratch_root or not Path(scratch_root).is_dir():
+            return self.task_dir
+        try:
+            rel = self.task_dir.relative_to(_pipeline.repository_config["ceph_aeon"])
+        except ValueError:
+            return self.task_dir
+        return Path(scratch_root) / rel
+
+    @property
+    def recording_save_path(self) -> Path:
+        """Folder to save the recording to; SpikeInterface appends ``.zarr`` for zarr."""
+        return self.scratch_dir / "recording"
+
+    @property
+    def sorting_dir(self) -> Path:
+        """SpikeSorting's output folder, as passed to ``run_sorter``."""
+        return self.task_dir / "spike_sorting"
+
+    @property
+    def sorting_pkl(self) -> Path:
+        """Pickled sorting written by SpikeSorting once the sorter finishes."""
+        return self.sorting_dir / "si_sorting.pkl"
+
+    def analyzer_dir(self, save_format: str) -> Path:
+        """Folder for a new sorting analyzer saved in ``save_format`` ("zarr" or "binary")."""
+        return self.task_dir / ("sorting_analyzer.zarr" if save_format == "zarr" else "sorting_analyzer")
+
+    def curated_analyzer_dir(self, curation_id: int, save_format: str) -> Path:
+        """Folder for the analyzer of curation ``curation_id`` saved in ``save_format``."""
+        name = f"sorting_analyzer_curated_id{curation_id}"
+        return self.task_dir / (f"{name}.zarr" if save_format == "zarr" else name)
+
+    def find_analyzer(self) -> Path:
+        """Return the path of the existing sorting analyzer, preferring binary over zarr.
+
+        Raises:
+            FileNotFoundError: If neither sorting_analyzer nor sorting_analyzer.zarr exists.
+        """
+        for save_format in ("binary", "zarr"):
+            analyzer_dir = self.analyzer_dir(save_format)
+            if analyzer_dir.exists():
+                return analyzer_dir
+        raise FileNotFoundError(
+            f"Sorting analyzer directory not found in {self.task_dir} "
+            f"(checked sorting_analyzer and sorting_analyzer.zarr). "
+            f"Please verify the key is correct and that PreProcessing has been run for this block."
+        )
+
+    def find_preprocessed_recording(self) -> Path:
+        """Return the path of the saved preprocessed recording.
+
+        Raises:
+            FileNotFoundError: No recording exists. It is deleted once PostProcessing
+                has run, so it has to be regenerated by re-populating PreProcessing.
+            ValueError: More than one recording exists, e.g. both a zarr and a binary
+                folder, so it is unclear which one to use.
+        """
+        recordings = sorted(self.scratch_dir.glob("recording*"))
+        if not recordings:
+            raise FileNotFoundError(
+                f"No preprocessed recording found in {self.scratch_dir}. It is deleted after "
+                "PostProcessing; to regenerate it, delete this entry's PreProcessing row "
+                "(cascades downstream) and re-populate."
+            )
+        if len(recordings) > 1:
+            raise ValueError(f"Found several recordings in {self.scratch_dir}: {recordings}")
+        return recordings[0]
+
+    def remove_preprocessed_recording(self) -> list[Path]:
+        """Delete the saved preprocessed recording(s) from scratch and return what was deleted."""
+        recordings = sorted(self.scratch_dir.glob("recording*"))
+        for path in recordings:
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
+        return recordings
 
 
 def strip_non_numeric_properties(si_recording) -> None:

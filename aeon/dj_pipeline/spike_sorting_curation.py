@@ -9,8 +9,6 @@ import datajoint as dj
 from spikeinterface.core.zarrextractors import super_zarr_open
 
 from aeon.dj_pipeline import get_schema_name, spike_sorting
-from aeon.dj_pipeline.utils.paths import get_sorting_root_dir
-from aeon.dj_pipeline.utils.spike_sorting_utils import resolve_analyzer_dir
 
 schema = dj.Schema(get_schema_name("spike_sorting_curation"))
 logger = dj.logger
@@ -152,8 +150,8 @@ class ApplyOfficialCuration(dj.Imported):
         # (see _load_block_unit_spike_trains in spike_sorting.py), not deleted here.
 
         # Load original sorting analyzer
-        analyzer_output_dir = _get_analyzer_dir_from_key(key)
-        output_dir = analyzer_output_dir.parent
+        paths = spike_sorting.PreProcessing.paths(key)
+        analyzer_output_dir = paths.find_analyzer()
         sorting_analyzer = si.load_sorting_analyzer(folder=analyzer_output_dir)
 
         # Track original unit IDs for comparison
@@ -176,15 +174,10 @@ class ApplyOfficialCuration(dj.Imported):
 
         # Save curated analyzer to dedicated folder
         # Keep raw analyzer in sorting_analyzer, curated in sorting_analyzer_curated_id{curation_id}
-        curated_analyzer_dir = output_dir / f"sorting_analyzer_curated_id{curation_id}"
         params = (spike_sorting.SortingParamSet & key).fetch1("params")
         save_format = params.get("save_format", "zarr")
+        curated_analyzer_dir = paths.curated_analyzer_dir(curation_id, save_format)
         if save_format == "zarr":
-            # save_as(format="zarr") appends .zarr internally (clean_zarr_folder_name) -
-            # resolve it here too so the exists-check/insert below match what's really on disk.
-            from spikeinterface.core.core_tools import clean_zarr_folder_name
-
-            curated_analyzer_dir = clean_zarr_folder_name(curated_analyzer_dir)
             logger.info(f"Saving curated analyzer to: {curated_analyzer_dir}")
             if curated_analyzer_dir.exists():
                 shutil.rmtree(curated_analyzer_dir)
@@ -264,35 +257,13 @@ class ApplyOfficialCuration(dj.Imported):
             f"  New units: {new_unit_count}\n"
             f"  Removed units: {removed_unit_count}\n"
             f"  Curated analyzer saved to: {curated_analyzer_dir}\n"
-            f"  Raw analyzer remains in: {output_dir / 'sorting_analyzer'}"
+            f"  Raw analyzer remains in: {analyzer_output_dir}"
         )
 
         logger.info(
             "Run SortedSpikes.populate() to rebuild it from the curated analyzer, then .populate() "
             "the downstream tables (SyncedSpikes, etc.) to continue the pipeline."
         )
-
-
-# Helper functions for curation workflows
-
-
-def _get_analyzer_dir_from_key(key: dict) -> Path:
-    """Construct the path to the sorting_analyzer directory from a key using database paths.
-
-    Args:
-        key: Dictionary key identifying the sorting task. Must contain:
-            - experiment_name
-            - block_start (datetime or string)
-            - block_end (datetime or string)
-            - electrode_group
-            - paramset_id
-
-    Returns:
-        Path to the sorting_analyzer directory.
-    """
-    sorting_root_dir = get_sorting_root_dir()
-    output_dir = sorting_root_dir / (spike_sorting.PreProcessing & key).fetch1("sorting_output_dir")
-    return resolve_analyzer_dir(output_dir)
 
 
 def launch_spikeinterface_gui(
@@ -332,7 +303,7 @@ def launch_spikeinterface_gui(
     """
     import spikeinterface as si
 
-    analyzer_dir = _get_analyzer_dir_from_key(key)
+    analyzer_dir = spike_sorting.PreProcessing.paths(key).find_analyzer()
 
     # Handle parent curation if specified
     gui_dir = analyzer_dir / "spikeinterface_gui"
@@ -533,7 +504,7 @@ def save_manual_curation(key: dict, description: str = "") -> int:
     Returns:
         The curation_id assigned to the saved curation.
     """
-    analyzer_dir = _get_analyzer_dir_from_key(key)
+    analyzer_dir = spike_sorting.PreProcessing.paths(key).find_analyzer()
     gui_dir = analyzer_dir / "spikeinterface_gui"
     curation_data_file = gui_dir / "curation_data.json"
     is_zarr = analyzer_dir.name.endswith(".zarr")
