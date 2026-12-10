@@ -34,8 +34,8 @@ from aeon.dj_pipeline.ephys import (
 )
 from aeon.dj_pipeline.lfp import LfpParamSet
 
-experiment_name = "abcGolden01-aeon3"
-subject = "IAA-1147881"
+experiment_name = "abcEphys03-aeon3"
+subject = "IAA-1150343"
 
 # Probe insertion to make a block set for. Use `None`` for every insertion.
 insertion_number = 1
@@ -51,7 +51,7 @@ description = "0.5-600 Hz bandpass, resample to 1.25 kHz"
 # https://spikeinterface.readthedocs.io/en/stable/how_to/build_pipeline_with_dicts.html
 pipeline = {
     "phase_shift": {},
-    "bandpass_filter": {"freq_min": 0.5, "freq_max": 600.0},
+    "bandpass_filter": {"freq_min": 0.5, "freq_max": 600.0, "ignore_low_freq_error": True},
     "resample": {"resample_rate": 1250},
 }
 
@@ -62,7 +62,11 @@ params = {
 
 # Reuse the paramset_id if this pipeline is already in the table; or add new index.
 all_paramset_indices = LfpParamSet.to_arrays("paramset_index")
-paramset_index = max(all_paramset_indices) + 1
+if all_paramset_indices.size > 0:
+    paramset_index = max(all_paramset_indices) + 1
+else:
+    paramset_index = 0
+
 LfpParamSet.insert1(
     {
         "paramset_index": paramset_index,
@@ -84,6 +88,7 @@ for insertion_key in insertion_keys:
     
     candidate_blocks = []
     block_start = start_time
+
     while block_start < end_time:
         block_end = min(block_start + block_duration, end_time)
         candidate_blocks.append((block_start, block_end))
@@ -98,8 +103,11 @@ for insertion_key in insertion_keys:
     block_keys = [{**insertion_key, "block_start": bstart, "block_end": bend} for bstart, bend in blocks]
 
     all_block_set_ids = EphysBlockSet.to_arrays("block_set_id")
-    block_set_id = max(all_block_set_ids) + 1
-    
+    if all_block_set_ids.size > 0:
+        block_set_id = max(all_block_set_ids) + 1
+    else:
+        block_set_id = 0
+
     # Insert the blocks and the block set together, so a failure doesn't leave a partial set.
     with dj.conn().transaction:
         block_set_key = {**insertion_key, "block_set_id": block_set_id}
