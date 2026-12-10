@@ -14,6 +14,7 @@ from aeon.dj_pipeline.utils.ephys_utils import (
     resolve_epoch_probe_json,
 )
 from aeon.dj_pipeline.utils.paths import get_sorting_root_dir
+from aeon.dj_pipeline.utils.spike_sorting_utils import fork_safe_job_kwargs
 
 schema = dj.Schema(get_schema_name("lfp"))
 
@@ -176,7 +177,9 @@ class LfpRecordingBlock(dj.Computed):
         recording = spre.unsigned_to_signed(recording)
         recording = spre.apply_preprocessing_pipeline(recording, pipeline)
 
-        recording.save(format="binary", folder=output_dir / "recording", overwrite=True)
+        job_kwargs = fork_safe_job_kwargs("30s")
+
+        recording.save(format="binary", folder=output_dir / "recording", overwrite=True, **job_kwargs)
 
         return output_dir
 
