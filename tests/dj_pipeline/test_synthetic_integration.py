@@ -23,7 +23,6 @@ from ephys_factories import (
     make_synthetic_ephys_epoch,
     register_synthetic_subject_and_probe,
 )
-from spikeinterface.core.zarrextractors import super_zarr_open
 from spikeinterface.curation.curation_model import Curation
 
 logger = logging.getLogger(__name__)
@@ -1052,9 +1051,9 @@ class TestApplyOfficialCuration:
         )
 
         # Manual curation: remove unit 3
-        (analyzer_dir / "spikeinterface_gui").mkdir()
+        paths.curation_dir.mkdir()
         curation = Curation(format_version="2", unit_ids=[1, 2, 3], removed=[3])
-        spike_sorting_curation._save_curation_in_analyzer(curation.model_dump(), analyzer_dir)
+        spike_sorting_curation._save_curation_draft(curation.model_dump(), paths.curation_dir)
         curation_id = spike_sorting_curation.save_manual_curation(task_key)
 
         curation_key = {**task_key, "curation_id": curation_id}
@@ -1065,18 +1064,14 @@ class TestApplyOfficialCuration:
         return save_format, paths, curation_key
 
     def test_manual_curation_saved(self, applied):
-        """save_manual_curation registers a snapshot in ManualCuration.File and clears the GUI's copy."""
+        """save_manual_curation registers a snapshot in ManualCuration.File and clears the draft."""
         from aeon.dj_pipeline import spike_sorting_curation
 
-        save_format, paths, curation_key = applied
+        _, paths, curation_key = applied
         snapshot = f"curation_data_id{curation_key['curation_id']}.json"
         assert spike_sorting_curation.ManualCuration.File & curation_key & {"file_name": snapshot}
-        analyzer_dir = paths.analyzer_dir(save_format)
-        if save_format == "zarr":
-            gui_attrs = super_zarr_open(analyzer_dir, mode="r")["spikeinterface_gui"].attrs
-            assert "curation_data" not in gui_attrs
-        else:
-            assert not (analyzer_dir / "spikeinterface_gui" / "curation_data.json").exists()
+        assert (paths.curation_dir / snapshot).exists()
+        assert not (paths.curation_dir / "curation_data.json").exists()
 
     def test_removed_unit_count(self, applied):
         """ApplyOfficialCuration records the one removed unit."""

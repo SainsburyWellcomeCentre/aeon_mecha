@@ -153,12 +153,12 @@ if __name__ == "__main__":
         "paramset_id": "400",
     }
     # Optional: parent_curation_id to base this curation on an existing curation.
-    # If provided, the curation_data.json file will be initialized from the specified curation.
-    # If None, starts from the raw sorting results.
+    # If provided, the GUI opens with the specified curation loaded.
+    # If None, resumes the pending draft if there is one, otherwise starts from the raw sorting results.
     parent_curation_id = None
 
     # Custom label categories for the curation panel. Only applies to blocks with no
-    # curation_data.json / zarr curation attrs already saved - see launch_spikeinterface_gui().
+    # pending curation draft - see launch_spikeinterface_gui().
     # "tags" is edited via the multitag plugin view registered below, not the built-in unit
     # table editor. label_options comes from the CurationTag lookup - the single source of
     # truth that SortedSpikes.UnitTag foreign-keys into and the read-back reads - so the GUI,
@@ -219,7 +219,7 @@ if __name__ == "__main__":
 
     # IMPORTANT: While using the SpikeInterface GUI for manual curation,
     # remember to periodically click the "Save curation" button to save your work.
-    # This ensures your curation changes are preserved in the sorting_analyzer directory.
+    # This saves a draft of your curation in the block's curations/ directory.
     #
     # NOTE: If multiple users are curating the same session simultaneously, be aware that
     # saving in the GUI will overwrite the curation_data.json file. To preserve your curation
