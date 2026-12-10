@@ -185,11 +185,11 @@ class TestSortingPaths:
         assert paths.scratch_dir == tmp_path / expected
 
     @pytest.mark.parametrize("name", ["recording.zarr", "recording"])
-    def test_find_recording(self, sorting_paths, name):
+    def test_find_preprocessed_recording(self, sorting_paths, name):
         """Either save format's folder is found on scratch."""
         recording_path = sorting_paths.scratch_dir / name
         recording_path.mkdir(parents=True)
-        assert sorting_paths.find_recording() == recording_path
+        assert sorting_paths.find_preprocessed_recording() == recording_path
 
     @pytest.mark.parametrize(
         ("names", "error", "match"),
@@ -199,25 +199,25 @@ class TestSortingPaths:
         ],
         ids=["missing", "several"],
     )
-    def test_find_recording_raises(self, sorting_paths, names, error, match):
+    def test_find_preprocessed_recording_raises(self, sorting_paths, names, error, match):
         """Missing recording (e.g. deleted after PostProcessing) or both zarr and binary folder exist."""
         for name in names:
             (sorting_paths.scratch_dir / name).mkdir(parents=True)
         with pytest.raises(error, match=match):
-            sorting_paths.find_recording()
+            sorting_paths.find_preprocessed_recording()
 
-    def test_remove_recording(self, sorting_paths):
+    def test_remove_preprocessed_recording(self, sorting_paths):
         """Saved recordings are deleted from scratch; ``si_recording.pkl`` on ceph is kept."""
         (sorting_paths.scratch_dir / "recording.zarr" / "traces").mkdir(parents=True)
         sorting_paths.recording_pkl.parent.mkdir(parents=True)
         sorting_paths.recording_pkl.touch()
 
-        removed = sorting_paths.remove_recording()
+        removed = sorting_paths.remove_preprocessed_recording()
 
         assert removed == [sorting_paths.scratch_dir / "recording.zarr"]
         assert not (sorting_paths.scratch_dir / "recording.zarr").exists()
         assert sorting_paths.recording_pkl.exists()
-        assert sorting_paths.remove_recording() == []
+        assert sorting_paths.remove_preprocessed_recording() == []
 
     @pytest.mark.parametrize(
         ("present", "expected"),
@@ -240,10 +240,10 @@ class TestSortingPaths:
             sorting_paths.find_analyzer()
 
     @pytest.mark.parametrize("save_format", ["zarr", "binary"])
-    def test_find_recording_after_save(self, sorting_paths, save_format):
+    def test_find_preprocessed_recording_after_save(self, sorting_paths, save_format):
         """A recording saved to ``recording_save_path`` (as PreProcessing does) is found and loads."""
         recording = si.generate_recording(durations=[1.0], num_channels=4, seed=0)
         sorting_paths.scratch_dir.mkdir(parents=True)
         recording.save(format=save_format, folder=sorting_paths.recording_save_path, overwrite=True)
 
-        check_recordings_equal(si.load(sorting_paths.find_recording()), recording)
+        check_recordings_equal(si.load(sorting_paths.find_preprocessed_recording()), recording)
