@@ -38,7 +38,7 @@ flowchart TD
     Official -->|"restore_raw_sorting()<br/>Revert to raw state<br/>Delete official curation"| Raw
     
     RawFile["File: sorting_analyzer/<br/>• Raw analyzer directory<br/>• Never modified"] -.->|"Source data"| Raw
-    ManualFile["File: curation_data_id1.json<br/>(id1, id2, id3...)<br/>• Stored in spikeinterface_gui/<br/>• Permanent curation file"] -.->|"Saved as"| Manual
+    ManualFile["File: curation_data_id1.json<br/>(id1, id2, id3...)<br/>• Stored in curations/<br/>• Permanent curation file"] -.->|"Saved as"| Manual
     AppliedFile["File: sorting_analyzer_curated_id1/<br/>(id1, id2, id3...)<br/>• Curated analyzer directory<br/>• Created when made official"] -.->|"Used by"| Applied
     
     classDef raw fill:#e0f2fe,stroke:#0ea5e9,stroke-width:2.5px
@@ -132,16 +132,16 @@ For each sorting session, the system creates a directory structure that mirrors 
         {electrode_group}/
           {sorting_method}_{paramset_id}/
             sorting_analyzer/                    # Raw analyzer (never modified)
-              spikeinterface_gui/
-                curation_data.json              # Active curation file (temporary)
-                curation_metadata.json          # Metadata file (temporary, tracks parent_curation_id)
-                curation_data_id1.json          # Saved curation ID 1
-                curation_data_id2.json          # Saved curation ID 2
-                ...
+            curations/
+              curation_data.json                # Active curation file (temporary)
+              curation_metadata.json            # Metadata file (temporary, tracks parent_curation_id)
+              curation_data_id1.json            # Saved curation ID 1
+              curation_data_id2.json            # Saved curation ID 2
+              ...
             sorting_analyzer_curated_id{curation_id}/  # Official curated analyzer
 ```
 
-The `sorting_analyzer` directory contains the raw sorting analyzer, which is never modified by the curation system. This ensures that the original automated sorting results remain available for comparison or re-analysis. Within this directory, the `spikeinterface_gui` subdirectory contains all curation-related files. The raw analyzer itself is a SpikeInterface `SortingAnalyzer` object that combines the recording data with the sorting results and includes all computed extensions (waveforms, quality metrics, etc.).
+The `sorting_analyzer` directory contains the raw sorting analyzer, which is never modified by the curation system. This ensures that the original automated sorting results remain available for comparison or re-analysis. All curation-related files live in the sibling `curations` directory (`SortingPaths.curation_dir`), so curation never writes into PostProcessing's output. The raw analyzer itself is a SpikeInterface `SortingAnalyzer` object that combines the recording data with the sorting results and includes all computed extensions (waveforms, quality metrics, etc.).
 
 When an official curation is applied, the system creates a separate directory named `sorting_analyzer_curated_id{curation_id}` that contains a new `SortingAnalyzer` object with the curation applied. This separation ensures that the raw analyzer remains untouched while providing a complete curated analyzer that can be used for downstream analysis. The curated analyzer includes all the same extensions as the raw analyzer, but with the curation changes applied and metrics recomputed as needed.
 
@@ -191,7 +191,7 @@ The `launch_spikeinterface_gui()` function, located in `spike_sorting_curation.p
 
 The function takes two parameters: a `key` dictionary containing session identification fields (`experiment_name`, `block_start`, `block_end`, `electrode_group`, and `paramset_id`), and an optional `parent_curation_id` that specifies an existing curation to build upon. If `parent_curation_id` is not provided, the function starts from the raw sorting results.
 
-The function begins by constructing the analyzer directory path using the `_get_analyzer_dir_from_key()` helper and verifies that the directory exists, raising a helpful error if it doesn't. It then ensures that the `spikeinterface_gui` subdirectory exists, creating it if necessary.
+The function begins by constructing the analyzer directory path using the `_get_analyzer_dir_from_key()` helper and verifies that the directory exists, raising a helpful error if it doesn't. It then ensures that the `curations` directory exists, creating it if necessary.
 
 If a `parent_curation_id` is provided, the function handles loading the parent curation. It first queries the `ManualCuration.File` table to retrieve the path to the parent curation's JSON file. Before copying this file, it checks if `curation_data.json` already exists and warns the user if it does, as overwriting it would destroy unsaved work. If the path is clear, it copies the parent curation file to `curation_data.json` and creates a `curation_metadata.json` file containing the `parent_curation_id`. This metadata file ensures that when the curation is later saved, the system knows which curation it was based on, enabling proper lineage tracking.
 
@@ -209,7 +209,7 @@ The `save_manual_curation()` function, located in `spike_sorting_curation.py`, c
 
 The function accepts a `key` dictionary containing session identification fields and an optional `description` string that allows researchers to add notes about the curation. It returns the `curation_id` that was assigned to the saved curation, which can be used for making the curation official or for reference in future work.
 
-The function begins by constructing the analyzer directory path and locating the `curation_data.json` file. If this file doesn't exist, it raises a `FileNotFoundError` with instructions to ensure the curation was saved in the GUI. This check prevents users from attempting to save when no curation work has been done.
+The function begins by locating the `curation_data.json` file in the `curations` directory. If this file doesn't exist, it raises a `FileNotFoundError` with instructions to ensure the curation was saved in the GUI. This check prevents users from attempting to save when no curation work has been done.
 
 Once the file is located, the function retrieves the `SpikeSorting` key from the database to ensure the session is valid. It then determines the next available `curation_id` by querying the `ManualCuration` table for all existing curation IDs for this session. If no curations exist yet, it assigns ID 1; otherwise, it assigns the maximum existing ID plus one. This simple incrementing scheme ensures unique IDs while being easy to understand and track.
 
