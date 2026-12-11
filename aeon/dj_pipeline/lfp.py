@@ -50,8 +50,6 @@ class LfpRecordingBlock(dj.Computed):
     -> spike_sorting.ElectrodeGroup
     -> LfpParamSet
     ---
-    execution_time: datetime   # datetime of the start of this step
-    execution_duration: float64  # execution duration in hours
     lfp_output_dir: varchar(255)  # output directory relative to the sorting root data directory
     """
 
@@ -181,7 +179,7 @@ class LfpRecordingBlock(dj.Computed):
 
         recording.save(format="binary", folder=output_dir / "recording", overwrite=True, **job_kwargs)
 
-        return output_dir
+        return (output_dir,)
 
     def make_insert(self, key, output_dir):
         """Insert the output directory of the saved LFP recording."""
