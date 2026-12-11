@@ -80,25 +80,26 @@ print(f"Inserted LfpParamSet with paramset_index={paramset_index}")
 restriction = {"experiment_name": experiment_name, "subject": subject, "insertion_number": insertion_number}
 insertion_keys = (ProbeInsertion & restriction).keys()
 
+
+
 for insertion_key in insertion_keys:
-    chunk_starts, chunk_ends = (EphysChunk & insertion_key).to_arrays("chunk_start", "chunk_end")
-    
-    start_time = min(chunk_starts) 
-    end_time = max(chunk_ends)
-    
-    candidate_blocks = []
-    block_start = start_time
 
-    while block_start < end_time:
-        block_end = min(block_start + block_duration, end_time)
-        candidate_blocks.append((block_start, block_end))
-        block_start = block_end
 
-    blocks = [
-        (bstart, bend)
-        for bstart, bend in candidate_blocks
-        if any((chunk_starts < bend) & (chunk_ends > bstart))
-    ]
+    chunk_starts, chunk_ends = (EphysChunk & insertion_key).to_arrays(
+        "chunk_start", "chunk_end", order_by="chunk_start"
+    )
+
+    # EphysBlockInfo can't separate chunks whose times touch or overlap
+    if any(chunk_starts[1:] <= chunk_ends[:-1]):
+        raise ValueError(f"{insertion_key} has chunks with touching or overlapping times.")
+
+    # Add whole chunks to a block until the next one would exceed block_duration
+    blocks = []
+    for chunk_start, chunk_end in zip(chunk_starts, chunk_ends, strict=True):
+        if blocks and chunk_end - blocks[-1][0] <= block_duration:
+            blocks[-1] = (blocks[-1][0], chunk_end)
+        else:
+            blocks.append((chunk_start, chunk_end))
 
     block_keys = [{**insertion_key, "block_start": bstart, "block_end": bend} for bstart, bend in blocks]
 
