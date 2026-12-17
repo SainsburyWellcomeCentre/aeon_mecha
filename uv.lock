@@ -102,7 +102,7 @@ requires-dist = [
     { name = "cuda-python", marker = "extra == 'spike-sorting'" },
     { name = "cupy", marker = "extra == 'gpu'" },
     { name = "dask", marker = "extra == 'gpu'" },
-    { name = "datajoint", specifier = ">=2.3.2" },
+    { name = "datajoint", specifier = ">=2.3.6" },
     { name = "fastparquet" },
     { name = "graphviz" },
     { name = "ipykernel" },
@@ -814,7 +814,7 @@ wheels = [
 
 [[package]]
 name = "datajoint"
-version = "2.3.2"
+version = "2.3.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "deepdiff" },
@@ -829,9 +829,9 @@ dependencies = [
     { name = "pyparsing" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/62/9c/f5f71f241ae31b8861f40c4fcbcc5b0f607c5f3b836dbd834e18643553d1/datajoint-2.3.2.tar.gz", hash = "sha256:47efee045b6eb346353132d4bcd41c58583b661ef880831357fc30227557f3fa", size = 678052, upload-time = "2026-07-21T21:31:40.867Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/d3/1845d5e87ef5455e818250d408d3550a68ffb007de509aee51fbf6331af9/datajoint-2.3.6.tar.gz", hash = "sha256:00f7f9a9db144d806c8fbf6021c6103111dc444be96aa7b29ed600f53de3eee7", size = 662601, upload-time = "2026-11-18T16:54:49.845Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6f/09/4ffdd209ef5bbf7e086c70c633e5fece743a5a6e55e14d0d28422251943c/datajoint-2.3.2-py3-none-any.whl", hash = "sha256:734c74465faef9d1e3053bc22e5aa3a47f82117752c90af00a26009af80ec2c6", size = 252200, upload-time = "2026-07-21T21:31:39.593Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/b9/1656b0721d29acd105094193883b9e1d746ffa64dc4c59c55a866a018374/datajoint-2.3.6-py3-none-any.whl", hash = "sha256:112c89f23a71f0a36c608ac956fa57050db276abe7d28d820e26599fee0e0630", size = 286159, upload-time = "2026-11-18T16:54:48.377Z" },
 ]
 
 [[package]]
