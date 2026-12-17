@@ -207,17 +207,25 @@ class TestSortingPaths:
             sorting_paths.find_preprocessed_recording()
 
     def test_remove_preprocessed_recording(self, sorting_paths):
-        """Saved recordings are deleted from scratch; ``si_recording.pkl`` on ceph is kept."""
+        """The saved recording is deleted from scratch; ``si_recording.pkl`` on ceph is kept."""
         (sorting_paths.scratch_dir / "recording.zarr" / "traces").mkdir(parents=True)
         sorting_paths.recording_pkl.parent.mkdir(parents=True)
         sorting_paths.recording_pkl.touch()
 
         removed = sorting_paths.remove_preprocessed_recording()
 
-        assert removed == [sorting_paths.scratch_dir / "recording.zarr"]
-        assert not (sorting_paths.scratch_dir / "recording.zarr").exists()
+        assert removed == sorting_paths.scratch_dir / "recording.zarr"
+        assert not removed.exists()
         assert sorting_paths.recording_pkl.exists()
-        assert sorting_paths.remove_preprocessed_recording() == []
+
+    def test_remove_preprocessed_recording_several_raises(self, sorting_paths):
+        """Several recordings are left in place for the user to investigate."""
+        recordings = [sorting_paths.scratch_dir / name for name in ["recording.zarr", "recording"]]
+        for path in recordings:
+            path.mkdir(parents=True)
+        with pytest.raises(ValueError, match="several recordings"):
+            sorting_paths.remove_preprocessed_recording()
+        assert all(path.exists() for path in recordings)
 
     @pytest.mark.parametrize(
         ("present", "expected"),

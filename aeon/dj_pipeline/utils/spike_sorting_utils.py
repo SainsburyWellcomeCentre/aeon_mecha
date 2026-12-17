@@ -191,15 +191,18 @@ class SortingPaths:
             raise ValueError(f"Found several recordings in {self.scratch_dir}: {recordings}")
         return recordings[0]
 
-    def remove_preprocessed_recording(self) -> list[Path]:
-        """Delete the saved preprocessed recording(s) from scratch and return what was deleted."""
-        recordings = sorted(self.scratch_dir.glob("recording*"))
-        for path in recordings:
-            if path.is_dir():
-                shutil.rmtree(path, ignore_errors=True)
-            else:
-                path.unlink(missing_ok=True)
-        return recordings
+    def remove_preprocessed_recording(self) -> Path:
+        """Delete the saved preprocessed recording from scratch and return its path.
+
+        Raises:
+            FileNotFoundError, ValueError: As ``find_preprocessed_recording``.
+        """
+        recording = self.find_preprocessed_recording()
+        if recording.is_dir():
+            shutil.rmtree(recording, ignore_errors=True)
+        else:
+            recording.unlink(missing_ok=True)
+        return recording
 
 
 def strip_non_numeric_properties(si_recording) -> None:

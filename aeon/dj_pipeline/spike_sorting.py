@@ -666,8 +666,7 @@ class PostProcessing(dj.Computed):
 
         # The preprocessed recording is a large, regenerable intermediate that only
         # SpikeSorting and PostProcessing read, so reclaim it now.
-        for removed in paths.remove_preprocessed_recording():
-            logger.info(f"Deleted {removed} after post-processing.")
+        logger.info(f"Deleted {paths.remove_preprocessed_recording()} after post-processing.")
 
 
 @schema
