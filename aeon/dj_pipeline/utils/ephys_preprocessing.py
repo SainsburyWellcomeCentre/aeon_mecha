@@ -121,7 +121,7 @@ def resolve_preprocessing_pipeline(
     return pipeline_before, pipeline_after
 
 
-def insert_bad_channels_into_pipeline(si_pipeline, electrodes_df, recording):
+def insert_bad_channels_into_pipeline(si_pipeline, bad_channel_ids):
     """Gives a PreProcessingPipeline with bad channels from electrodes_df.
 
     Usually, one would use algorithms to figure out which channels are bad.
@@ -135,8 +135,6 @@ def insert_bad_channels_into_pipeline(si_pipeline, electrodes_df, recording):
 
     for pp_name in si_pipeline:
         if pp_name in ["detect_and_interpolate_bad_channels", "detect_and_remove_bad_channels"]:
-            bad_channel_indices = electrodes_df.query('label == "bad"')["channel_idx"]
-            bad_channel_ids = recording.channel_ids[bad_channel_indices]
             new_pipeline[pp_name]["bad_channel_ids"] = bad_channel_ids
 
     return new_pipeline
