@@ -379,7 +379,6 @@ class PreProcessing(dj.Computed):
         # the /ceph/aeon sub-path; si_recording.pkl stays in /ceph/aeon with the DB-tracked outputs.
         paths.scratch_dir.mkdir(parents=True, exist_ok=True)
 
-        # path could be a `.zarr` or a binary folder
         try:
             # ``find_preprocessed_recording`` raises ValueError if multiple recordings are found
             existing_rec_path = paths.find_preprocessed_recording()
