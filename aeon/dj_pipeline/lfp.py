@@ -275,6 +275,6 @@ class LfpRecording(dj.Computed):
         output_dir = self.infer_output_dir(key)
 
         recording_path = output_dir / "lfp_recording.json"
-        recording = si.load(recording_path, relative_to=sorting_root_dir)
+        recording = si.load(recording_path, base_folder=sorting_root_dir)
 
         return recording
