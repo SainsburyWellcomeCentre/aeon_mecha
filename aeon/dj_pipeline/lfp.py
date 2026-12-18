@@ -26,7 +26,7 @@ class LfpParamSet(dj.Lookup):
     Most importantly, the `params` contain a SpikeInterface preprocessing pipeline, and the
     rate of channel subsampling. The params should look something like:
 
-        params = {
+        lfp_params = {
             'si_pipeline': {
 
             },
@@ -72,7 +72,7 @@ class LfpRecordingBlock(dj.Computed):
 
     def make_fetch(self, key):
         """Fetch the block's ephys files, channels, probe and LFP pipeline."""
-        lfp_params = (LfpParamSet & key).fetch1("params")
+        lfp_params = (LfpParamSet & key).fetch1("lfp_params")
         pipeline = lfp_params["si_pipeline"]
         channel_downsample_rate = lfp_params["channel_downsample_rate"]
 
