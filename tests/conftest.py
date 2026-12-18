@@ -13,6 +13,8 @@ import sys
 
 import pytest
 
+import aeon
+
 logger = logging.getLogger(__name__)
 
 # Set default DataJoint connection env vars for testcontainers mode.
@@ -94,6 +96,9 @@ def mock_dj_for_unit(request):
     }
     for k in saved:
         sys.modules.pop(k)
+    # Also drop the stale `aeon.dj_pipeline` attribute to avoid submodules doing
+    # `import aeon.dj_pipeline as _pipeline` binding it during the re-import.
+    aeon.__dict__.pop("dj_pipeline", None)
 
     sys.modules["datajoint"] = _make_mock_dj()
 
@@ -112,15 +117,10 @@ def mock_dj_for_unit(request):
     # Clear (or restore) the `dj_pipeline` attribute on the `aeon` package so that
     # subsequent `import aeon.dj_pipeline as _pipeline` (IMPORT_FROM bytecode) reads
     # the correct module rather than the stale mock left on the parent package object.
-    aeon_pkg = sys.modules.get("aeon")
-    if aeon_pkg is not None:
-        if "aeon.dj_pipeline" in saved:
-            aeon_pkg.dj_pipeline = saved["aeon.dj_pipeline"]  # type: ignore[attr-defined]
-        else:
-            try:
-                delattr(aeon_pkg, "dj_pipeline")
-            except AttributeError:
-                pass
+    if "aeon.dj_pipeline" in saved:
+        aeon.dj_pipeline = saved["aeon.dj_pipeline"]  # type: ignore[attr-defined]
+    else:
+        aeon.__dict__.pop("dj_pipeline", None)
 
 
 def pytest_collection_modifyitems(items):
