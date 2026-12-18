@@ -93,6 +93,7 @@ class SortingPaths:
         <task_dir>/sorting_analyzer[.zarr]     PostProcessing
         <task_dir>/sorting_analyzer_curated_id<N>[.zarr]
                                                ManualCuration (official curation N)
+        <task_dir>/curations/                  ManualCuration: GUI draft + curation_data_id<N>.json
 
     Build it with ``spike_sorting.PreProcessing.paths(key)`` for a populated task, or
     from ``SortingTask.infer_output_dir(key)`` before PreProcessing has run.
@@ -145,6 +146,11 @@ class SortingPaths:
     def sorting_pkl(self) -> Path:
         """Pickled sorting written by SpikeSorting once the sorter finishes."""
         return self.sorting_dir / "si_sorting.pkl"
+
+    @property
+    def curation_dir(self) -> Path:
+        """Curation JSONs (GUI draft and committed versions)."""
+        return self.task_dir / "curations"
 
     def analyzer_dir(self, save_format: str) -> Path:
         """Folder for a new sorting analyzer saved in ``save_format`` ("zarr" or "binary")."""
