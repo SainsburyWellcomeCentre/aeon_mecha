@@ -104,6 +104,7 @@ class DirectoryType(dj.Lookup):
         {"directory_type": "raw"},
         {"directory_type": "raw-ephys"},
         {"directory_type": "processed"},
+        {"directory_type": "processed-ephys"},
         {"directory_type": "qc"},
     ]
 
