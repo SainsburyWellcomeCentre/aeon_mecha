@@ -197,14 +197,14 @@ class TestPreProcessing:
         key = (ctx.spike_sorting.SortingTask & {"experiment_name": ctx.cfg["experiment_name"]}).to_dicts(
             order_by="block_start"
         )[0]
-        output_dir = ctx.spike_sorting.PreProcessing.infer_output_dir(key)
-        recording_file = output_dir / "si_recording.pkl"
+        paths = ctx.spike_sorting.PreProcessing.paths(key)
+        recording_file = paths.recording_pkl
         assert recording_file.exists(), f"Expected si_recording.pkl at {recording_file}"
 
         import numpy as np
         import spikeinterface as si
 
-        rec = si.load(recording_file, base_folder=output_dir)
+        rec = si.load(recording_file, base_folder=paths.task_dir)
         assert rec.get_num_channels() == ctx.cfg["n_channels"]
 
         # Summed span of the linked chunks: a loose range would accept 1 to 11 chunks.
@@ -317,8 +317,10 @@ class TestPostProcessing:
 
     def test_sorting_analyzer_created(self, ephys_sorting_injected, ctx):
         self._ensure_prerequisites(ctx)
+        from aeon.dj_pipeline.utils.spike_sorting_utils import SortingPaths
+
         for output_dir in ephys_sorting_injected["output_dirs"].values():
-            analyzer_dir = output_dir / "sorting_analyzer.zarr"
+            analyzer_dir = SortingPaths(output_dir).analyzer_dir("zarr")
             assert analyzer_dir.exists(), f"Expected zarr analyzer at {analyzer_dir}"
             assert any(analyzer_dir.iterdir())
 
