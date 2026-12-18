@@ -35,11 +35,11 @@ class LfpParamSet(dj.Lookup):
     """
 
     definition = """ # Parameter set for lfp
-    paramset_index: int16
+    lfp_params_index: int16
     ---
-    paramset_label: varchar(16)
-    paramset_description='': varchar(1000)
-    params: <blob>
+    lfp_params_label: varchar(16)
+    lfp_params_description='': varchar(1000)
+    lfp_params: <blob>
     """
 
 
@@ -64,10 +64,10 @@ class LfpRecordingBlock(dj.Computed):
             / key["subject"]
             / f"insertion_{key['insertion_number']}"
             / "lfp"
+            / f"lfp_params_{key['lfp_params_index']}"
             / "lfp_blocks"
-            / f"{start_str}_{end_str}"
             / key["electrode_group"]
-            / f"lfp_{key['paramset_index']}"
+            / f"{start_str}_{end_str}"
         )
 
     def make_fetch(self, key):
@@ -210,10 +210,10 @@ class LfpRecording(dj.Computed):
             / key["subject"]
             / f"insertion_{key['insertion_number']}"
             / "lfp"
+            / f"lfp_params_{key['lfp_params_index']}"
             / "lfp_block_sets"
-            / f"block_set_{key['block_set_id']}"
-            / f"lfp_{key['paramset_index']}"
             / key["electrode_group"]
+            / f"block_set_{key['block_set_id']}"
         )
 
     def make(self, key):
