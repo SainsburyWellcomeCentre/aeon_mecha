@@ -149,7 +149,7 @@ def _preprocess_like_make_compute(rec, electrodes_df, pipeline_before, pipeline_
     """Mirror the channel/bad-channel handling of PreProcessing.make_compute."""
     electrode_group_ids = rec.channel_ids[electrodes_df.channel_idx]
 
-    bad_channel_ids = electrode_group_ids[electrodes_df.is_bad_channel.to_numpy()]
+    bad_channel_ids = electrode_group_ids[electrodes_df.is_bad_channel.to_numpy(dtype=bool)]
     pipeline_before = insert_bad_channels_into_pipeline(pipeline_before, bad_channel_ids)
     pipeline_after = insert_bad_channels_into_pipeline(pipeline_after, bad_channel_ids)
 
@@ -166,7 +166,8 @@ def recording_and_electrodes():
     electrodes_df = pd.DataFrame(
         {
             "channel_idx": [1, 2, 3, 5, 6],
-            "is_bad_channel": [False, True, False, True, False],
+            # DataJoint stores `bool` as tinyint and fetches it as int64, not bool.
+            "is_bad_channel": np.array([0, 1, 0, 1, 0], dtype=np.int64),
         }
     )
     group_ids = rec.channel_ids[[1, 2, 3, 5, 6]]
@@ -218,7 +219,7 @@ def test_no_flagged_channels_disables_detection(recording_and_electrodes, step):
     bad-channel step therefore never auto-detects: bad channels are defined globally only.
     """
     rec, electrodes_df, group_ids, _, _ = recording_and_electrodes
-    electrodes_df = electrodes_df.assign(is_bad_channel=False)
+    electrodes_df = electrodes_df.assign(is_bad_channel=np.int64(0))
     si_pipeline = {"after_channel_selection": {step: {}}}
     pipeline_before, pipeline_after = resolve_preprocessing_pipeline({"si_pipeline": si_pipeline})
 

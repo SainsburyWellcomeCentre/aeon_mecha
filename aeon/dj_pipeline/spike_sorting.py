@@ -356,7 +356,7 @@ class PreProcessing(dj.Computed):
 
         electrode_group_ids = si_recording.channel_ids[electrodes_df.channel_idx]
 
-        bad_channel_ids = electrode_group_ids[electrodes_df.is_bad_channel.to_numpy()]
+        bad_channel_ids = electrode_group_ids[electrodes_df.is_bad_channel.to_numpy(dtype=bool)]
         pipeline_before = insert_bad_channels_into_pipeline(pipeline_before, bad_channel_ids)
         pipeline_after = insert_bad_channels_into_pipeline(pipeline_after, bad_channel_ids)
 

@@ -80,7 +80,7 @@ class ElectrodeConfig(dj.Lookup):
         -> master
         -> ProbeType.Electrode
         ---
-        is_bad_channel=False: bool # used to remove electrode from analysis
+        is_bad_channel=0: bool  # used to remove electrode from analysis
         """
 
 
