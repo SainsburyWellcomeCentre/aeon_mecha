@@ -79,6 +79,8 @@ class ElectrodeConfig(dj.Lookup):
         definition = """  # Electrodes used for recording
         -> master
         -> ProbeType.Electrode
+        ---
+        is_bad_channel=0: bool  # used to remove electrode from analysis
         """
 
 

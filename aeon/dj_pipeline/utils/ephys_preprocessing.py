@@ -54,6 +54,7 @@ Names are unique; registering an existing name raises. Once a paramset reference
 name, don't change its pipeline - register the modified pipeline under a new name.
 """
 
+from copy import deepcopy
 from typing import Any
 
 PipelineDict = dict[str, dict[str, Any]]
@@ -118,6 +119,25 @@ def resolve_preprocessing_pipeline(
     PreprocessingPipeline(pipeline_before)  # raises TypeError on an unsupported step name
     PreprocessingPipeline(pipeline_after)  # raises TypeError on an unsupported step name
     return pipeline_before, pipeline_after
+
+
+def insert_bad_channels_into_pipeline(si_pipeline, bad_channel_ids):
+    """Gives a PreProcessingPipeline with bad channels from electrodes_df.
+
+    Usually, one would use algorithms to figure out which channels are bad.
+    We do allow this this block-by-block because it might give different results
+    for different blocks, leading to complications down the line. Instead, we
+    say which channels are bad "globally" using
+    `ephys.ElectrodeConfig.Electrode.is_bad_channel`. In this function, we intercept
+    the SpikeInterface bad channels steps to supply them with this information.
+    """
+    new_pipeline = deepcopy(si_pipeline)
+
+    for pp_name in si_pipeline:
+        if pp_name in ["detect_and_interpolate_bad_channels", "detect_and_remove_bad_channels"]:
+            new_pipeline[pp_name]["bad_channel_ids"] = bad_channel_ids
+
+    return new_pipeline
 
 
 # ---- Registered pipelines ----

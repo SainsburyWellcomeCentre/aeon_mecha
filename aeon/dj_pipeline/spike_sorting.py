@@ -22,7 +22,10 @@ from spikeinterface.extractors.neuropixels_utils import get_neuropixels_sample_s
 from swc.aeon.io import api as io_api
 
 from aeon.dj_pipeline import get_schema_name
-from aeon.dj_pipeline.utils.ephys_preprocessing import resolve_preprocessing_pipeline
+from aeon.dj_pipeline.utils.ephys_preprocessing import (
+    insert_bad_channels_into_pipeline,
+    resolve_preprocessing_pipeline,
+)
 from aeon.dj_pipeline.utils.ephys_utils import (
     NP2_FS_HZ,
     find_nearest_window,
@@ -358,6 +361,10 @@ class PreProcessing(dj.Computed):
 
         electrode_group_ids = si_recording.channel_ids[electrodes_df.channel_idx]
 
+        bad_channel_ids = electrode_group_ids[electrodes_df.is_bad_channel.to_numpy(dtype=bool)]
+        pipeline_before = insert_bad_channels_into_pipeline(pipeline_before, bad_channel_ids)
+        pipeline_after = insert_bad_channels_into_pipeline(pipeline_after, bad_channel_ids)
+
         si_recording = si.preprocessing.unsigned_to_signed(si_recording)
         si_recording = si.preprocessing.apply_preprocessing_pipeline(si_recording, pipeline_before)
 
@@ -365,7 +372,6 @@ class PreProcessing(dj.Computed):
         kept_channel_ids = [c for c in electrode_group_ids if c in si_recording.channel_ids]
         si_recording = si_recording.select_channels(kept_channel_ids)
 
-        # Run preprocessing and save results to output folder
         si_recording = si.preprocessing.apply_preprocessing_pipeline(si_recording, pipeline_after)
         si_recording.dump_to_pickle(file_path=paths.recording_pkl, relative_to=paths.task_dir)
 

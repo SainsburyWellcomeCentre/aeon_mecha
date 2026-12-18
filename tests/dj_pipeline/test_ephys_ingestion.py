@@ -223,6 +223,44 @@ class TestPreProcessing:
         assert np.any(traces != 0), "preprocessed recording returned all-zero traces"
 
 
+class TestBadChannelFlag:
+    """ElectrodeConfig.Electrode.is_bad_channel must reach PreProcessing.make_compute.
+
+    make_fetch builds electrodes_df from a four-way join; a column clash or a projection
+    there would silently drop the flag, and every channel would be treated as good.
+    """
+
+    def test_is_bad_channel_reaches_electrodes_df(
+        self, ephys_sorting_setup, require_ephys_golden_data, ctx
+    ):
+        key = (ctx.spike_sorting.SortingTask & {"experiment_name": ctx.cfg["experiment_name"]}).keys(
+            order_by="block_start"
+        )[0]
+        electrode_config_key = ephys_sorting_setup["electrode_config_key"]
+        group_electrodes = sorted((ctx.spike_sorting.ElectrodeGroup.Electrode & key).to_arrays("electrode"))
+        bad_electrodes = {int(group_electrodes[0]), int(group_electrodes[10])}
+
+        def set_flag(electrode, value):
+            ctx.ephys.ElectrodeConfig.Electrode.update1(
+                {**electrode_config_key, "electrode": electrode, "is_bad_channel": value}
+            )
+
+        try:
+            for electrode in bad_electrodes:
+                set_flag(electrode, True)
+
+            electrodes_df = ctx.spike_sorting.PreProcessing().make_fetch(key)[2]
+        finally:
+            # Session-scoped fixtures share this table: always restore the default.
+            for electrode in bad_electrodes:
+                set_flag(electrode, False)
+
+        assert "is_bad_channel" in electrodes_df.columns
+        assert len(electrodes_df) == len(group_electrodes)
+        flagged = set(electrodes_df.loc[electrodes_df.is_bad_channel.astype(bool), "electrode"].astype(int))
+        assert flagged == bad_electrodes
+
+
 class TestCompressedReadEquivalence:
     """A compressed .zarr twin must reproduce the raw .bin read on real golden data.
 
