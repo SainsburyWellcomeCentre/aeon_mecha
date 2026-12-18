@@ -125,10 +125,10 @@ def insert_bad_channels_into_pipeline(si_pipeline, bad_channel_ids):
     """Gives a PreProcessingPipeline with bad channels from electrodes_df.
 
     Usually, one would use algorithms to figure out which channels are bad.
-    We generally do not want to do this block-by-block because it might
-    give different results for different blocks, leading to complications
-    down the line. Instead, we say which channels are bad "globally" using
-    `ephys.ElectrodeConfig.Electrode.label`. In this function, we intercept
+    We do allow this this block-by-block because it might give different results
+    for different blocks, leading to complications down the line. Instead, we
+    say which channels are bad "globally" using
+    `ephys.ElectrodeConfig.Electrode.is_bad_channel`. In this function, we intercept
     the SpikeInterface bad channels steps to supply them with this information.
     """
     new_pipeline = deepcopy(si_pipeline)
