@@ -61,26 +61,24 @@ params = {
 }
 
 # Reuse the paramset_id if this pipeline is already in the table; or add new index.
-all_paramset_indices = LfpParamSet.to_arrays("paramset_index")
+all_paramset_indices = LfpParamSet.to_arrays("lfp_params_index")
 if all_paramset_indices.size > 0:
-    paramset_index = max(all_paramset_indices) + 1
+    lfp_params_index = max(all_paramset_indices) + 1
 else:
-    paramset_index = 0
+    lfp_params_index = 0
 
 LfpParamSet.insert1(
     {
-        "paramset_index": paramset_index,
-        "paramset_label": label,
-        "paramset_description": description,
-        "params": params,
+        "lfp_params_index": lfp_params_index,
+        "lfp_params_label": label,
+        "lfp_params_description": description,
+        "lfp_params": params,
     }
 )
-print(f"Inserted LfpParamSet with paramset_index={paramset_index}")
+print(f"Inserted LfpParamSet with lfp_params_index={lfp_params_index}")
 
 restriction = {"experiment_name": experiment_name, "subject": subject, "insertion_number": insertion_number}
 insertion_keys = (ProbeInsertion & restriction).keys()
-
-
 
 for insertion_key in insertion_keys:
 
